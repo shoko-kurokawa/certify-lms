@@ -184,3 +184,7 @@
         />
     @endif
 @endsection
+
+@push('scripts')
+    @vite('resources/js/content-management/reorder.js')
+@endpush

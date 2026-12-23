@@ -101,7 +101,7 @@ class PartController extends Controller
         $action($certification, $request->validated()['ids']);
 
         return redirect()
-            ->route('admin.certifications.parts.index', $certification)
+            ->route('admin.certifications.parts.index', $certification, 303)
             ->with('success', '並び順を更新しました。');
     }
 }

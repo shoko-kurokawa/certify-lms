@@ -102,3 +102,7 @@
         </x-slot:footer>
     </x-modal>
 @endsection
+
+@push('scripts')
+    @vite('resources/js/content-management/reorder.js')
+@endpush
