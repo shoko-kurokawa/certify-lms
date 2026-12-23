@@ -91,7 +91,7 @@ class ChapterController extends Controller
         $action($part, $request->validated()['ids']);
 
         return redirect()
-            ->route('admin.parts.show', $part)
+            ->route('admin.parts.show', $part, 303)
             ->with('success', '並び順を更新しました。');
     }
 }

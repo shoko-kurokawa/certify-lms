@@ -94,7 +94,7 @@ class SectionController extends Controller
         $action($chapter, $request->validated()['ids']);
 
         return redirect()
-            ->route('admin.chapters.show', $chapter)
+            ->route('admin.chapters.show', $chapter, 303)
             ->with('success', '並び順を更新しました。');
     }
 
