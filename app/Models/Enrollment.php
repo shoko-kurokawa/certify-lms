@@ -70,6 +70,12 @@ class Enrollment extends Model
         return $this->hasMany(EnrollmentGoal::class);
     }
 
+    /** @return HasMany<EnrollmentNote, $this> */
+    public function notes(): HasMany
+    {
+        return $this->hasMany(EnrollmentNote::class)->orderByDesc('created_at')->orderByDesc('id');
+    }
+
     protected static function booted(): void
     {
         static::deleted(function (Enrollment $enrollment): void {

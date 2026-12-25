@@ -569,3 +569,16 @@ Route::middleware('auth')->prefix('settings')->name('settings.')->group(function
     Route::delete('avatar', [\App\Http\Controllers\Settings\AvatarController::class, 'destroy'])->name('avatar.destroy');
     Route::put('password', [\App\Http\Controllers\Settings\PasswordController::class, 'update'])->name('password.update');
 });
+
+// ============================================================
+// 受講生メモ — 担当コーチ・管理者のみ
+// ============================================================
+Route::middleware(['auth', 'role:coach,admin'])->group(function () {
+    Route::post('enrollments/{enrollment}/notes', [\App\Http\Controllers\EnrollmentNoteController::class, 'store'])->name('enrollments.notes.store');
+
+    Route::prefix('enrollment-notes')->name('enrollment-notes.')->group(function () {
+        Route::get('{note}/edit', [\App\Http\Controllers\EnrollmentNoteController::class, 'edit'])->name('edit');
+        Route::patch('{note}', [\App\Http\Controllers\EnrollmentNoteController::class, 'update'])->name('update');
+        Route::delete('{note}', [\App\Http\Controllers\EnrollmentNoteController::class, 'destroy'])->name('destroy');
+    });
+});
