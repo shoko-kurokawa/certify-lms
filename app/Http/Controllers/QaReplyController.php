@@ -7,6 +7,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\QaBoard\ReplyRequest;
 use App\Models\QaReply;
 use App\Models\QaThread;
+use App\Services\InteractionNotificationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -16,15 +17,17 @@ class QaReplyController extends Controller
 {
     public function store(ReplyRequest $request, QaThread $thread): RedirectResponse
     {
-        DB::transaction(function () use ($request, $thread): void {
+        $reply = DB::transaction(function () use ($request, $thread): QaReply {
             $lockedThread = QaThread::query()->lockForUpdate()->findOrFail($thread->id);
             $this->authorize('create', [QaReply::class, $lockedThread]);
 
-            $lockedThread->replies()->create([
+            return $lockedThread->replies()->create([
                 'user_id' => $request->user()->id,
                 'body' => $request->validated('body'),
             ]);
         });
+
+        app(InteractionNotificationService::class)->qaReplyReceived($reply);
 
         return redirect()->route('qa-board.show', $thread)->with('success', '回答を投稿しました。');
     }

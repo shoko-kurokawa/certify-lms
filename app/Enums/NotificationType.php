@@ -1,0 +1,33 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Enums;
+
+enum NotificationType: string
+{
+    case ChatMessageReceived = 'chat_message_received';
+    case QaReplyReceived = 'qa_reply_received';
+    case MeetingReserved = 'meeting_reserved';
+    case MeetingCanceled = 'meeting_canceled';
+
+    public function title(): string
+    {
+        return match ($this) {
+            self::ChatMessageReceived => 'チャット新着メッセージ',
+            self::QaReplyReceived => '質問への新着回答',
+            self::MeetingReserved => '面談予約',
+            self::MeetingCanceled => '面談キャンセル',
+        };
+    }
+
+    public function message(): string
+    {
+        return match ($this) {
+            self::ChatMessageReceived => '新しいチャットメッセージが届きました。',
+            self::QaReplyReceived => 'あなたの質問に回答が投稿されました。',
+            self::MeetingReserved => '新しい面談が予約されました。',
+            self::MeetingCanceled => '予約されていた面談がキャンセルされました。',
+        };
+    }
+}

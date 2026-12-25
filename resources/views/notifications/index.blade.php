@@ -31,6 +31,7 @@
         <x-tabs
             :tabs="['all' => '全件', 'unread' => '未読のみ']"
             :active="$tab"
+            :reset-page="true"
         />
 
         <x-card padding="none" shadow="sm">

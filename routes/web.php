@@ -534,3 +534,12 @@ Route::middleware(['auth', 'role:admin'])
         Route::delete('{thread}', [QaThreadController::class, 'destroy'])->name('destroy');
         Route::delete('{thread}/replies/{reply}', [QaReplyController::class, 'destroy'])->name('replies.destroy');
     });
+
+// ============================================================
+// 通知一覧・既読化 — 卒業後も利用可能
+// ============================================================
+Route::middleware('auth')->prefix('notifications')->name('notifications.')->group(function () {
+    Route::get('/', [\App\Http\Controllers\NotificationController::class, 'index'])->name('index');
+    Route::post('read-all', [\App\Http\Controllers\NotificationController::class, 'markAllAsRead'])->name('markAllAsRead');
+    Route::post('{notification}/read', [\App\Http\Controllers\NotificationController::class, 'markAsRead'])->name('markAsRead');
+});
