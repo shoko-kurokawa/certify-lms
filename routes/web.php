@@ -558,3 +558,14 @@ Route::middleware(['auth', 'role:student', 'active-learning'])->group(function (
         Route::delete('{goal}/achieve', [\App\Http\Controllers\EnrollmentGoalController::class, 'unmarkAchieved'])->name('unmarkAchieved');
     });
 });
+
+// ============================================================
+// 共通設定 — 全認証ユーザー(卒業後も利用可能)
+// ============================================================
+Route::middleware('auth')->prefix('settings')->name('settings.')->group(function () {
+    Route::get('profile', [\App\Http\Controllers\Settings\ProfileController::class, 'edit'])->name('profile.edit');
+    Route::patch('profile', [\App\Http\Controllers\Settings\ProfileController::class, 'update'])->name('profile.update');
+    Route::post('avatar', [\App\Http\Controllers\Settings\AvatarController::class, 'store'])->name('avatar.store');
+    Route::delete('avatar', [\App\Http\Controllers\Settings\AvatarController::class, 'destroy'])->name('avatar.destroy');
+    Route::put('password', [\App\Http\Controllers\Settings\PasswordController::class, 'update'])->name('password.update');
+});
