@@ -6,6 +6,7 @@ namespace Tests\Feature\Http\Enrollment;
 
 use App\Enums\EnrollmentStatus;
 use App\Models\Certification;
+use App\Models\CertificationCoachAssignment;
 use App\Models\Enrollment;
 use App\Models\MockExam;
 use App\Models\MockExamSession;
@@ -35,6 +36,36 @@ class EnrollmentControllerTest extends TestCase
             return $enrollments->pluck('id')->contains($ownEnrollment->id)
                 && ! $enrollments->pluck('id')->contains($otherEnrollment->id);
         });
+    }
+
+    public function test_index_returns_coach_assigned_enrollments_only(): void
+    {
+        $coach = User::factory()->coach()->inProgress()->create();
+        $assignedCert = Certification::factory()->published()->create();
+        $otherCert = Certification::factory()->published()->create();
+
+        CertificationCoachAssignment::factory()->create([
+            'certification_id' => $assignedCert->id,
+            'user_id' => $coach->id,
+        ]);
+
+        $assignedEnrollment = Enrollment::factory()->for($assignedCert)->learning()->create();
+        Enrollment::factory()->for($otherCert)->learning()->create();
+
+        $response = $this->actingAs($coach)->get(route('enrollments.index'));
+
+        $response->assertOk();
+        $this->assertSame(
+            [$assignedEnrollment->id],
+            $response->viewData('enrollments')->pluck('id')->all(),
+        );
+
+        $this->actingAs($coach)
+            ->get(route('enrollments.index', [
+                'certification_id' => $otherCert->id,
+            ]))
+            ->assertOk()
+            ->assertViewHas('enrollments', fn ($enrollments) => $enrollments->total() === 0);
     }
 
     public function test_show_allows_owner_student(): void
