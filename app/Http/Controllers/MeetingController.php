@@ -216,6 +216,8 @@ class MeetingController extends Controller
             return $meeting->fresh();
         });
 
+        app(\App\Services\InteractionNotificationService::class)->meetingReserved($meeting);
+
         return redirect()
             ->route('meetings.show', $meeting)
             ->with('success', '面談を予約しました。');
@@ -251,6 +253,8 @@ class MeetingController extends Controller
 
             ($refundAction)($locked->student, $locked->id);
         });
+
+        app(\App\Services\InteractionNotificationService::class)->meetingCanceled($meeting, $actor);
 
         return redirect()
             ->route('meetings.show', $meeting)

@@ -9,6 +9,7 @@ use App\Models\ChatMember;
 use App\Models\ChatMessage;
 use App\Models\ChatRoom;
 use App\Models\User;
+use App\Services\InteractionNotificationService;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -39,6 +40,7 @@ final class StoreMessageAction
                 ->update(['last_read_at' => now()]);
 
             DB::afterCommit(function () use ($message): void {
+                app(InteractionNotificationService::class)->chatMessageReceived($message);
                 broadcast(new ChatMessageSent($message->load('sender')))->toOthers();
             });
 

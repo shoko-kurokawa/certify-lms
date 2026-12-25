@@ -43,15 +43,11 @@
 
     <div class="flex-1"></div>
 
-    {{-- 通知ベル + 通知ポップオーバー(ベル横アンカー) --}}
+    {{-- Basic: 通知ベルは通知一覧へのリンク。ポップオーバーは Advanced で配線する。 --}}
     @if (Route::has('notifications.index'))
-        <div class="relative" data-notification-popover-root>
-            <button
-                type="button"
-                data-notification-popover-trigger
-                aria-haspopup="dialog"
-                aria-expanded="false"
-                aria-controls="notification-popover-panel"
+        <div class="relative">
+            <a
+                href="{{ route('notifications.index') }}"
                 aria-label="通知 ({{ $notificationBadge }} 件未読)"
                 class="relative inline-flex h-9 w-9 items-center justify-center rounded-[12px] text-ink-700 bg-white/50 border border-subtle hover:bg-white hover:border-primary-200 hover:text-primary-700 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 transition-all"
             >
@@ -65,9 +61,7 @@
                 >
                     {{ $notificationBadge > 99 ? '99+' : $notificationBadge }}
                 </span>
-            </button>
-
-            @include('notifications._partials.notification-popover')
+            </a>
         </div>
     @endif
 
