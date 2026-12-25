@@ -70,7 +70,19 @@ class ChatUnreadCountServiceTest extends TestCase
         ChatMember::factory()->create([
             'chat_room_id' => $roomB->id,
             'user_id' => $student->id,
-            'last_read_at' => now(),
+            'last_read_at' => now()->subMinutes(5),
+        ]);
+
+        ChatMessage::factory()->create([
+            'chat_room_id' => $roomB->id,
+            'sender_user_id' => $coach->id,
+            'created_at' => now()->subMinutes(10),
+        ]);
+
+        ChatMessage::factory()->create([
+            'chat_room_id' => $roomB->id,
+            'sender_user_id' => $student->id,
+            'created_at' => now()->subMinute(),
         ]);
 
         $count = app(ChatUnreadCountService::class)->roomCountForUser($student);
