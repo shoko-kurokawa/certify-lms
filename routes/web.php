@@ -543,3 +543,18 @@ Route::middleware('auth')->prefix('notifications')->name('notifications.')->grou
     Route::post('read-all', [\App\Http\Controllers\NotificationController::class, 'markAllAsRead'])->name('markAllAsRead');
     Route::post('{notification}/read', [\App\Http\Controllers\NotificationController::class, 'markAsRead'])->name('markAsRead');
 });
+
+// ============================================================
+// 個人学習目標 — 受講中の受講生本人のみ操作可能
+// ============================================================
+Route::middleware(['auth', 'role:student', 'active-learning'])->group(function () {
+    Route::post('enrollments/{enrollment}/goals', [\App\Http\Controllers\EnrollmentGoalController::class, 'store'])->name('enrollments.goals.store');
+
+    Route::prefix('enrollment-goals')->name('enrollment-goals.')->group(function () {
+        Route::get('{goal}/edit', [\App\Http\Controllers\EnrollmentGoalController::class, 'edit'])->name('edit');
+        Route::patch('{goal}', [\App\Http\Controllers\EnrollmentGoalController::class, 'update'])->name('update');
+        Route::delete('{goal}', [\App\Http\Controllers\EnrollmentGoalController::class, 'destroy'])->name('destroy');
+        Route::post('{goal}/achieve', [\App\Http\Controllers\EnrollmentGoalController::class, 'markAchieved'])->name('markAchieved');
+        Route::delete('{goal}/achieve', [\App\Http\Controllers\EnrollmentGoalController::class, 'unmarkAchieved'])->name('unmarkAchieved');
+    });
+});
