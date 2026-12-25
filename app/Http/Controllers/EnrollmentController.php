@@ -12,6 +12,7 @@ use App\Http\Requests\Enrollment\UpdateExamDateRequest;
 use App\Models\Certification;
 use App\Models\Chapter;
 use App\Models\Enrollment;
+use App\Models\EnrollmentNote;
 use App\Models\Part;
 use App\Services\Learning\ProgressSummary;
 use App\UseCases\Enrollment\DestroyAction;
@@ -111,6 +112,11 @@ class EnrollmentController extends Controller
         if (in_array($user->role, [UserRole::Coach, UserRole::Admin], true)) {
             $enrollment->loadMissing(['user']);
             $progress = $this->summarizeProgress($enrollment);
+        }
+
+        // 内部メモは閲覧可能なスタッフにだけ取得する。受講生にはロードしない。
+        if ($user->can('viewAny', [EnrollmentNote::class, $enrollment])) {
+            $enrollment->loadMissing(['notes.author', 'notes.enrollment.certification.coaches']);
         }
 
         // admin 時のみ状態遷移ログを eager-load(管理画面の監査ビュー)
