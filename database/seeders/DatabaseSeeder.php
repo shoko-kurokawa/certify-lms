@@ -16,6 +16,7 @@ class DatabaseSeeder extends Seeder
     {
         $this->call([
             UserSeeder::class,
+            ProfileAvatarSeeder::class,
             PlanSeeder::class,
             UserLifecycleSeeder::class,
             MeetingPackSeeder::class,
