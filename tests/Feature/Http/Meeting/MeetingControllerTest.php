@@ -257,6 +257,44 @@ class MeetingControllerTest extends TestCase
         $response->assertForbidden();
     }
 
+    public function test_graduated_student_cannot_access_meeting_detail(): void
+    {
+        $student = User::factory()->student()->graduated()->create();
+        $coach = User::factory()->coach()->create();
+        $enrollment = Enrollment::factory()->for($student)->learning()->create();
+
+        $meeting = Meeting::factory()
+            ->for($enrollment)
+            ->forStudent($student)
+            ->forCoach($coach)
+            ->reserved()
+            ->create();
+
+        $this->actingAs($student)
+            ->get(route('meetings.show', $meeting))
+            ->assertForbidden();
+    }
+
+    public function test_graduated_student_cannot_cancel_meeting(): void
+    {
+        $student = User::factory()->student()->graduated()->create();
+        $coach = User::factory()->coach()->create();
+        $enrollment = Enrollment::factory()->for($student)->learning()->create();
+
+        $meeting = Meeting::factory()
+            ->for($enrollment)
+            ->forStudent($student)
+            ->forCoach($coach)
+            ->reserved()
+            ->create();
+
+        $this->actingAs($student)
+            ->post(route('meetings.cancel', $meeting))
+            ->assertForbidden();
+
+        $this->assertSame(MeetingStatus::Reserved, $meeting->fresh()->status);
+    }
+
     public function test_store_blocks_double_booking_for_same_coach_and_slot(): void
     {
         // Arrange: 予約可能コンテキスト + 同コーチ・同時刻に canceled 面談を 1 件先在させる。
