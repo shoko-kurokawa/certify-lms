@@ -64,6 +64,23 @@ class Enrollment extends Model
         return $this->belongsTo(Certification::class);
     }
 
+    /** @return HasMany<EnrollmentGoal, $this> */
+    public function goals(): HasMany
+    {
+        return $this->hasMany(EnrollmentGoal::class);
+    }
+
+    protected static function booted(): void
+    {
+        static::deleted(function (Enrollment $enrollment): void {
+            // 物理削除は FK の CASCADE、受講解除(論理削除)はここで目標を物理削除する。
+            // 既存 DestroyAction のトランザクション内で実行される。
+            if (! $enrollment->isForceDeleting()) {
+                $enrollment->goals()->delete();
+            }
+        });
+    }
+
     /**
      * @return HasOne<Certificate, $this>
      */
