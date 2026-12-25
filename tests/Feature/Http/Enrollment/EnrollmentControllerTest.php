@@ -184,6 +184,22 @@ class EnrollmentControllerTest extends TestCase
         $response->assertForbidden();
     }
 
+    public function test_graduated_student_can_view_own_enrollments(): void
+    {
+        // Arrange
+        $student = User::factory()->student()->graduated()->create();
+        $enrollment = Enrollment::factory()->for($student)->create();
+
+        // Act
+        $this->actingAs($student)
+            ->get(route('enrollments.index'))
+            ->assertOk();
+
+        $this->actingAs($student)
+            ->get(route('enrollments.show', $enrollment))
+            ->assertOk();
+    }
+
     public function test_coach_cannot_use_student_only_routes(): void
     {
         // Arrange
