@@ -36,12 +36,18 @@ class ScheduleCommandChunkTest extends TestCase
             'plan_expires_at' => now()->subDay(),
         ]);
 
-        $this->artisan('users:graduate-expired')->assertExitCode(0);
+        $this->artisan('users:graduate-expired')
+            ->expectsOutputToContain(sprintf('Graduated %d expired users.', self::COUNT))
+            ->assertExitCode(0);
 
         $this->assertSame(
             self::COUNT,
             User::query()->where('status', UserStatus::Graduated->value)->count(),
         );
+
+        $this->artisan('users:graduate-expired')
+            ->expectsOutputToContain(sprintf('Graduated %d expired users.', 0))
+            ->assertExitCode(0);
     }
 
     public function test_fail_expired_enrollments_processes_all_records_across_chunks(): void
@@ -50,12 +56,18 @@ class ScheduleCommandChunkTest extends TestCase
             'exam_date' => now()->subDay()->toDateString(),
         ]);
 
-        $this->artisan('enrollments:fail-expired')->assertExitCode(0);
+        $this->artisan('enrollments:fail-expired')
+            ->expectsOutputToContain(sprintf('Failed %d expired enrollments.', self::COUNT))
+            ->assertExitCode(0);
 
         $this->assertSame(
             self::COUNT,
             Enrollment::query()->where('status', EnrollmentStatus::Failed->value)->count(),
         );
+
+        $this->artisan('enrollments:fail-expired')
+            ->expectsOutputToContain(sprintf('Failed %d expired enrollments.', 0))
+            ->assertExitCode(0);
     }
 
     public function test_auto_complete_meetings_processes_all_records_across_chunks(): void
@@ -74,11 +86,17 @@ class ScheduleCommandChunkTest extends TestCase
                 ->create(['scheduled_at' => $base->copy()->subHours($i)]);
         }
 
-        $this->artisan('meetings:auto-complete')->assertExitCode(0);
+        $this->artisan('meetings:auto-complete')
+            ->expectsOutputToContain(sprintf('自動完了した面談を %d 件処理しました。', self::COUNT))
+            ->assertExitCode(0);
 
         $this->assertSame(
             self::COUNT,
             Meeting::query()->where('status', MeetingStatus::Completed->value)->count(),
         );
+
+        $this->artisan('meetings:auto-complete')
+            ->expectsOutputToContain(sprintf('自動完了した面談を %d 件処理しました。', 0))
+            ->assertExitCode(0);
     }
 }
