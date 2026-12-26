@@ -25,7 +25,10 @@ final class IndexAction
         ?bool $isPublished = null,
         int $perPage = 20,
     ): LengthAwarePaginator {
-        $query = MockExam::query();
+        // 一覧で参照する関連データをページ単位で取得し、問題数は SQL の集計で取得する。
+        $query = MockExam::query()
+            ->with(['certification', 'createdBy', 'updatedBy'])
+            ->withCount('mockExamQuestions');
 
         if ($auth->role === UserRole::Coach) {
             $query->whereHas(
