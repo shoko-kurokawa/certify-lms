@@ -13,8 +13,8 @@ use App\Models\Certification;
 use App\Models\Enrollment;
 use App\Models\EnrollmentStatusLog;
 use App\Models\User;
-use Illuminate\Database\Seeder;
 use App\UseCases\Certificate\IssueAction;
+use Illuminate\Database\Seeder;
 
 /**
  * 卒業生向けの修了証 + 過去 Enrollment 補完シーダー。

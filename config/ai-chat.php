@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 return [
     'enabled' => (bool) env('AI_CHAT_ENABLED', true),
     'daily_limit' => (int) env('AI_CHAT_DAILY_LIMIT', 50),

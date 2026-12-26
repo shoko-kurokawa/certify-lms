@@ -116,10 +116,10 @@ class GoogleCalendarService
             }
 
             $body = $this->authenticatedRequest($credential, fn (PendingRequest $http) => $http->post(self::API_URL.'/freeBusy', [
-                    'timeMin' => $start->toRfc3339String(),
-                    'timeMax' => $end->toRfc3339String(),
-                    'items' => [['id' => $credential->calendar_id]],
-                ]))->throw()->json();
+                'timeMin' => $start->toRfc3339String(),
+                'timeMax' => $end->toRfc3339String(),
+                'items' => [['id' => $credential->calendar_id]],
+            ]))->throw()->json();
 
             $calendar = $body['calendars'][$credential->calendar_id] ?? null;
             if (! is_array($calendar) || ! empty($calendar['errors']) || ! is_array($calendar['busy'] ?? null)) {
@@ -182,7 +182,7 @@ class GoogleCalendarService
             $url = $meeting->meeting_url_snapshot;
             $body = [
                 'summary' => $meeting->student->name.' / '.$meeting->enrollment->certification->name,
-                'description' => "相談内容：".$meeting->topic."\n面談URL：".($url ?: '未設定'),
+                'description' => '相談内容：'.$meeting->topic."\n面談URL：".($url ?: '未設定'),
                 'start' => ['dateTime' => $meeting->scheduled_at->toRfc3339String()],
                 'end' => ['dateTime' => $meeting->scheduled_at->copy()->addHour()->toRfc3339String()],
                 'visibility' => 'private',

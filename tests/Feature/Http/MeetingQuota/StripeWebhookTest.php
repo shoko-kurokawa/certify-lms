@@ -8,6 +8,8 @@ use App\Enums\MeetingPackStatus;
 use App\Enums\MeetingQuotaTransactionType;
 use App\Enums\PaymentStatus;
 use App\Enums\UserStatus;
+use App\Models\Certification;
+use App\Models\Enrollment;
 use App\Models\MeetingPack;
 use App\Models\MeetingQuotaTransaction;
 use App\Models\Payment;
@@ -16,6 +18,7 @@ use App\Services\MeetingQuotaService;
 use Database\Seeders\PaymentDemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\Group;
 use Tests\Support\StripeWebhookSignature;
@@ -127,8 +130,8 @@ class StripeWebhookTest extends TestCase
     {
         $payment = $this->payment();
         $student = $payment->user;
-        $enrollment = \App\Models\Enrollment::factory()->for($student, 'user')
-            ->for(\App\Models\Certification::factory()->published())->learning()->create();
+        $enrollment = Enrollment::factory()->for($student, 'user')
+            ->for(Certification::factory()->published())->learning()->create();
 
         $this->actingAs($student)->get(route('dashboard.index'))->assertOk()
             ->assertViewHas('viewModel', fn ($vm) => $vm->planInfo?->meetingsRemaining === 0);
@@ -203,7 +206,7 @@ class StripeWebhookTest extends TestCase
         $payment = $this->payment();
         $this->deliver($this->payload($payment, 'payment_intent.succeeded'))->assertOk();
         $this->deliver($this->payload($payment, session: ['metadata' => []]))->assertOk();
-        $this->deliver($this->payload($payment, session: ['metadata' => ['payment_id' => (string) \Illuminate\Support\Str::ulid()]]))->assertOk();
+        $this->deliver($this->payload($payment, session: ['metadata' => ['payment_id' => (string) Str::ulid()]]))->assertOk();
         $this->assertSame(PaymentStatus::Pending, $payment->fresh()->status);
         $this->assertSame(0, $this->remaining($payment));
     }

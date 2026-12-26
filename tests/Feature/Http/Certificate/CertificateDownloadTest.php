@@ -18,6 +18,7 @@ use App\UseCases\Certificate\IssueAction;
 use Database\Seeders\CertificatePdfDemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class CertificateDownloadTest extends TestCase
@@ -126,7 +127,7 @@ class CertificateDownloadTest extends TestCase
     public function test_invalid_certificate_id_returns_404(): void
     {
         $student = User::factory()->student()->create();
-        $this->actingAs($student)->get(route('certificates.download', (string) \Illuminate\Support\Str::ulid()))->assertNotFound();
+        $this->actingAs($student)->get(route('certificates.download', (string) Str::ulid()))->assertNotFound();
     }
 
     public function test_receive_pdf_failure_returns_friendly_error_and_rolls_back(): void

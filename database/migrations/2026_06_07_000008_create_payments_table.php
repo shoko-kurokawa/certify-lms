@@ -13,7 +13,7 @@ return new class extends Migration
     {
         // 旧環境の孤立した決済参照を黙って消さない。payments は今回初めて導入される。
         if (DB::table('meeting_quota_transactions')->whereNotNull('related_payment_id')->exists()) {
-            throw new \RuntimeException('既存の related_payment_id を確認してから payments を導入してください。');
+            throw new RuntimeException('既存の related_payment_id を確認してから payments を導入してください。');
         }
 
         Schema::create('payments', function (Blueprint $table) {
