@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Services\ChatUnreadCountService;
 use App\UseCases\Dashboard\FetchCoachDashboardAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Mockery;
 use Tests\TestCase;
@@ -44,18 +45,35 @@ class FetchCoachDashboardActionTest extends TestCase
         $cert = Certification::factory()->published()->create();
         $this->attachCoach($cert, $coach);
         $enrollment = Enrollment::factory()->for($cert)->learning()->create();
+        $noActivity = Enrollment::factory()->for($cert)->passed()->create();
 
+        $latestAt = now()->subHours(2)->startOfSecond();
         LearningSession::factory()
             ->forEnrollment($enrollment)
-            ->forUser($enrollment->user)
             ->closed()
             ->startedOn(now()->subDay())
             ->create();
+        // 元の max(started_at) と同様、終了していないセッションも含める。
+        LearningSession::factory()
+            ->forEnrollment($enrollment)
+            ->open()
+            ->startedOn($latestAt)
+            ->create();
+
+        // 同じ受講生でも別資格の学習履歴は混ざらない。
+        $other = Enrollment::factory()->for($enrollment->user, 'user')->learning()->create();
+        LearningSession::factory()->forEnrollment($other)->open()->startedOn(now()->subMinute())->create();
 
         $vm = app(FetchCoachDashboardAction::class)($coach);
+        $rows = $vm->assignedEnrollments->keyBy('id');
 
-        $first = $vm->assignedEnrollments->first();
-        $this->assertNotNull($first->last_activity_at);
+        $first = $rows->get($enrollment->id);
+        $this->assertSame($latestAt->toDateTimeString(), (string) $first->last_activity_at);
+        $this->assertNull($rows->get($noActivity->id)->last_activity_at);
+        $this->assertTrue($first->relationLoaded('user'));
+        $this->assertTrue($first->relationLoaded('certification'));
+        $this->assertSame($enrollment->user->name, $first->user->name);
+        $this->assertSame($cert->name, $first->certification->name);
     }
 
     public function test_only_passed_and_learning_enrollments_are_displayed(): void
@@ -71,6 +89,69 @@ class FetchCoachDashboardActionTest extends TestCase
 
         $statuses = $vm->assignedEnrollments->map(fn (Enrollment $e) => $e->status)->all();
         $this->assertNotContains(EnrollmentStatus::Failed, $statuses);
+    }
+
+    public function test_assigned_enrollment_filters_and_existing_order_are_preserved(): void
+    {
+        $coach = User::factory()->coach()->inProgress()->create();
+        $published = Certification::factory()->published()->create();
+        $archived = Certification::factory()->archived()->create();
+        $former = Certification::factory()->published()->create();
+        $this->attachCoach($published, $coach);
+        $this->attachCoach($archived, $coach);
+        $this->attachCoach($former, $coach);
+        $former->coaches()->updateExistingPivot($coach->id, ['unassigned_at' => now()]);
+
+        $learning = Enrollment::factory()->for($published)->learning()->create();
+        $passed = Enrollment::factory()->for($archived)->passed()->create();
+        Enrollment::factory()->for($published)->failed()->create();
+        Enrollment::factory()->for($published)->learning()->create()->delete();
+        Enrollment::factory()->for($former)->learning()->create();
+
+        // 改修前と同じ取得条件（明示的なソートなし）で並びを比較する。
+        $original = Enrollment::query()
+            ->whereIn('certification_id', $coach->coachingCertificationIds())
+            ->whereIn('status', [EnrollmentStatus::Learning, EnrollmentStatus::Passed])
+            ->get()->pluck('id')->all();
+
+        $rows = app(FetchCoachDashboardAction::class)($coach)->assignedEnrollments;
+        $this->assertSame($original, $rows->pluck('id')->all());
+        $this->assertEqualsCanonicalizing([$learning->id, $passed->id], $rows->pluck('id')->all());
+    }
+
+    public function test_assigned_enrollment_query_count_is_constant_as_rows_increase(): void
+    {
+        $coach = User::factory()->coach()->inProgress()->create();
+        $cert = Certification::factory()->published()->create();
+        $this->attachCoach($cert, $coach);
+
+        $measure = function () use ($coach): array {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            try {
+                $rows = app(FetchCoachDashboardAction::class)($coach)->assignedEnrollments;
+                // Blade と同様に各行の関連情報へアクセスした場合のクエリも計測する。
+                foreach ($rows as $row) {
+                    $this->assertNotNull($row->user->name);
+                    $this->assertNotNull($row->certification->name);
+                    $row->last_activity_at;
+                }
+
+                return [$rows->count(), count(DB::getQueryLog())];
+            } finally {
+                DB::disableQueryLog();
+                DB::flushQueryLog();
+            }
+        };
+
+        Enrollment::factory()->for($cert)->learning()->count(2)->create();
+        [$smallCount, $smallQueries] = $measure();
+        Enrollment::factory()->for($cert)->learning()->count(18)->create();
+        [$largeCount, $largeQueries] = $measure();
+
+        $this->assertSame(2, $smallCount);
+        $this->assertSame(20, $largeCount);
+        $this->assertSame($smallQueries, $largeQueries, "担当受講生2件: {$smallQueries} queries / 20件: {$largeQueries} queries");
     }
 
     public function test_today_and_tomorrow_meetings_are_scoped_to_coach(): void
