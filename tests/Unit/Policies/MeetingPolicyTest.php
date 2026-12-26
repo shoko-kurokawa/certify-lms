@@ -50,8 +50,12 @@ class MeetingPolicyTest extends TestCase
         $coach = User::factory()->coach()->create();
         $student = User::factory()->student()->create();
         $otherStudent = User::factory()->student()->create();
-        $reserved = Meeting::factory()->forCoach($coach)->forStudent($student)->reserved()->create();
-        $canceled = Meeting::factory()->forCoach($coach)->forStudent($student)->canceled()->create();
+        $reserved = Meeting::factory()->forCoach($coach)->forStudent($student)->reserved()->create([
+            'scheduled_at' => now()->addDays(2)->startOfHour(),
+        ]);
+        $canceled = Meeting::factory()->forCoach($coach)->forStudent($student)->canceled()->create([
+            'scheduled_at' => now()->addDays(3)->startOfHour(),
+        ]);
         $policy = new MeetingPolicy;
 
         $this->assertTrue($policy->cancel($student, $reserved));
