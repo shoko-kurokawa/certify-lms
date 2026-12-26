@@ -9,14 +9,14 @@ use App\Enums\EnrollmentStatus;
 use App\Enums\NotificationType;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
+use App\Jobs\Notifications\FanOutAnnouncementJob;
 use App\Models\Announcement;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 final class AnnouncementDispatchService
 {
-    public function __construct(private readonly InteractionNotificationService $notifications) {}
-
     public function eligibleStudents(): Builder
     {
         return User::query()->where('role', UserRole::Student->value)
@@ -39,31 +39,18 @@ final class AnnouncementDispatchService
         };
     }
 
-    /** @return array{database_failed: int, mail_failed: int} */
-    public function dispatch(Announcement $announcement): array
+    public function dispatch(Announcement $announcement): void
     {
-        $failures = ['database_failed' => 0, 'mail_failed' => 0];
+        // 発火時点の受信者を INSERT ... SELECT で固定する。HTTP 内で送信や
+        // 受信者人数分のジョブ投入を行わず、分配ジョブを1件だけ登録する。
+        $now = now();
+        DB::table('notification_deliveries')->insertUsing(
+            ['user_id', 'type', 'target_id', 'created_at', 'updated_at'],
+            $this->recipients($announcement)->selectRaw('users.id, ?, ?, ?, ?', [
+                NotificationType::AdminAnnouncement->value, $announcement->id, $now, $now,
+            ])->toBase(),
+        );
 
-        // 同期配信。受信者ごとに DB 保存を先に行い、メール障害で保存済み通知を取り消さない。
-        foreach ($this->recipients($announcement)->lazyById() as $recipient) {
-            $result = $this->notifications->deliver(
-                $recipient,
-                NotificationType::AdminAnnouncement,
-                $announcement->id,
-                $announcement->title,
-                $announcement->body,
-            );
-
-            if ($result['database']) {
-                $announcement->increment('dispatched_count');
-                if (! $result['mail']) {
-                    $failures['mail_failed']++;
-                }
-            } else {
-                $failures['database_failed']++;
-            }
-        }
-
-        return $failures;
+        DB::afterCommit(fn () => NotificationQueue::push(new FanOutAnnouncementJob($announcement->id)));
     }
 }

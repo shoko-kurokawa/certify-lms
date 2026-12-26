@@ -17,6 +17,9 @@ return [
 
     'default' => env('QUEUE_CONNECTION', 'sync'),
 
+    // 通知だけを DB キューに移す。既存のリアルタイム broadcast などには影響させない。
+    'notification_connection' => env('NOTIFICATION_QUEUE_CONNECTION', 'database'),
+
     /*
     |--------------------------------------------------------------------------
     | Queue Connections
