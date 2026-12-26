@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Enums\MeetingStatus;
 use App\Exceptions\Mentoring\MeetingOutOfAvailabilityException;
 use App\Models\Certification;
 use App\Models\CoachAvailability;
@@ -16,7 +15,7 @@ use Illuminate\Support\Collection;
  * 担当コーチ集合の面談可能時間枠を 60 分単位で展開し、空きスロットを集計する Service。
  *
  * 受講生の予約画面が「該当資格の担当コーチ全員の有効枠 Union」を 1 日単位で取得し、
- * 既存予約済時刻 を除外して各スロットの「予約可能なコーチ数」を返す。受講生にコーチ個別は提示せず、
+ * 既存面談の時刻(キャンセル済みを含む)を除外して各スロットの「予約可能なコーチ数」を返す。受講生にコーチ個別は提示せず、
  * 予約確定時にコーチを自動割当する。
  */
 final class MeetingAvailabilityService
@@ -28,7 +27,7 @@ final class MeetingAvailabilityService
      *
      * @return Collection<int, array{slot_start: Carbon, slot_end: Carbon, available_coach_count: int}>
      */
-    public function slotsForCertification(Certification $certification, Carbon $date): Collection
+    public function slotsForCertification(Certification $certification, Carbon $date, bool $ignoreReservations = false): Collection
     {
         $dayStart = $date->copy()->startOfDay();
         $dayEnd = $date->copy()->endOfDay();
@@ -47,11 +46,14 @@ final class MeetingAvailabilityService
             ->where('is_active', true)
             ->get();
 
-        $existingMeetings = Meeting::query()
-            ->whereIn('coach_id', $coachIds)
-            ->whereBetween('scheduled_at', [$dayStart, $dayEnd])
-            ->whereIn('status', [MeetingStatus::Reserved->value, MeetingStatus::Completed->value])
-            ->get(['coach_id', 'scheduled_at']);
+        // DB の (coach_id, scheduled_at) UNIQUE と同じ条件で既存枠を除外する。
+        // 枠の形式・稼働時間だけの検証時は、既存予約による競合とは分離する。
+        $existingMeetings = $ignoreReservations
+            ? collect()
+            : Meeting::query()
+                ->whereIn('coach_id', $coachIds)
+                ->whereBetween('scheduled_at', [$dayStart, $dayEnd])
+                ->get(['coach_id', 'scheduled_at']);
 
         // 予約済スロットを (coach_id => Set<H:i>) で索引化
         $bookedByCoach = $existingMeetings
@@ -94,12 +96,13 @@ final class MeetingAvailabilityService
     /**
      * 指定 scheduled_at が certification 担当コーチ集合の有効枠内かを検証する。
      * 枠外なら MeetingOutOfAvailabilityException を throw する。
+     * 有効枠だが空きコーチがいない場合は、予約処理側で 409 とする。
      *
      * @throws MeetingOutOfAvailabilityException
      */
     public function validateSlot(Certification $certification, Carbon $scheduledAt): void
     {
-        $slots = $this->slotsForCertification($certification, $scheduledAt->copy()->startOfDay());
+        $slots = $this->slotsForCertification($certification, $scheduledAt->copy()->startOfDay(), ignoreReservations: true);
 
         $matched = $slots->contains(
             fn (array $slot) => $slot['slot_start']->equalTo($scheduledAt) && $slot['available_coach_count'] > 0,

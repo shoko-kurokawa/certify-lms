@@ -307,7 +307,7 @@ class MeetingController extends Controller
 
     /**
      * 担当コーチ集合のうち、(1) 当該時刻に有効な availability 枠があり、
-     * (2) 当該時刻に reserved / completed の Meeting を持たないコーチ集合を返す。
+     * (2) 当該時刻に Meeting (キャンセル済みを含む) を持たないコーチ集合を返す。
      *
      * @return Collection<int, User>
      */
@@ -323,8 +323,7 @@ class MeetingController extends Controller
                     ->where('end_time', '>', $time);
             })
             ->whereDoesntHave('meetingsAsCoach', function ($q) use ($scheduledAt) {
-                $q->where('scheduled_at', $scheduledAt)
-                    ->whereIn('status', [MeetingStatus::Reserved->value, MeetingStatus::Completed->value]);
+                $q->where('scheduled_at', $scheduledAt);
             })
             ->get();
     }
