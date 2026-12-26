@@ -29,6 +29,7 @@ class DatabaseSeeder extends Seeder
             MentoringSeeder::class,
             GoogleCalendarCredentialSeeder::class,
             ContentSeeder::class,
+            AiChatDemoSeeder::class,
             LearningSeeder::class,
             QuizAnsweringSeeder::class,
             MockExamSeeder::class,

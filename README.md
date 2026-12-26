@@ -173,3 +173,23 @@ Google API 未設定・通信失敗時も LMS の面談機能は使用可能。�
 sail artisan test tests/Feature/Http/Settings/GoogleCalendarTest.php
 sail artisan test tests/Feature/Http/Meeting/GoogleCalendarMeetingTest.php
 ```
+
+## Gemini AI 相談（S-A-02）
+
+受講中の受講生のみ利用可能。Google AI Studio で開発用の API キーを発行し、利用可能な無料枠・テスト環境を確認して、**.env のみ**に記載する（キーを Git に含めない）。
+
+```dotenv
+AI_CHAT_ENABLED=true
+AI_CHAT_DAILY_LIMIT=50
+AI_CHAT_AUTO_TITLE=true
+GEMINI_API_KEY=
+GEMINI_MODEL=gemini-2.5-flash-lite
+```
+
+- 既定モデルはヒアリングの指定に合わせる。新規プロジェクトで利用できない場合は [Gemini モデル一覧](https://ai.google.dev/gemini-api/docs/models) を確認し、利用可能な同等モデルへ `GEMINI_MODEL` を変更する。設定変更後は `sail artisan config:clear`。
+- `AI_CHAT_ENABLED=false` で UI とルートを無効化。API キーが空の状態では案内が表示され、送信を試した場合も質問とエラー応答は履歴に残る。
+- 日次上限は JST の日付単位。失敗した送信も 1 回とし、相談を削除しても当日の回数は減らない。タイトル生成は別の送信としてカウントしない。
+- Section 由来の相談では公開状態・受講権限を送信ごとに再確認し、Part/Chapter/Section の番号・タイトル、資格名だけを送る。本文やシステム側の個人情報・内部 ID は追加送信しない。
+- 教材以外の相談には開始時のデフォルト受講資格（現在の閲覧権限がある場合のみ）を付与する。既存の会話の文脈は保持し、現在のアクセス権限を失った Section への追加送信は拒否する。
+- AI 応答は同期型。外部 API の失敗は質問を保持したままエラー応答を記録する。自動再試行はせず、受講生が新しい送信として再質問する。タイトル生成失敗時は旧タイトルを維持する。
+- モックでの確認: `sail artisan test tests/Feature/Http/AiChat`（実キー不要）。`sail artisan db:seed --class=AiChatDemoSeeder` を実行すると固定受講生に明示的なデモ会話・エラー履歴を追加する。デモ Seeder は local/testing 限定で外部 API を呼び出さない。

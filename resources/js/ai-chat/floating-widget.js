@@ -13,11 +13,6 @@ import { renderMarkdown } from './markdown.js';
  * - 入力 → 送信で POST /ai-chat/conversations/{id}/messages、応答を逐次バブル表示
  */
 
-const STORAGE_OPEN = 'certify.aichat.widget.open';
-const STORAGE_CONV = 'certify.aichat.current_conversation_id';
-// 教材を切り替えた時に古い会話を引きずらないため、保存時の section_id を併せて保持し、
-// 現在の section と一致しない場合は currentConversationId をリセットする
-const STORAGE_CONV_SECTION = 'certify.aichat.current_conversation_section_id';
 
 function csrfToken() {
     return document.querySelector('meta[name="csrf-token"]')?.content ?? '';
@@ -26,6 +21,11 @@ function csrfToken() {
 export function initAiChatWidget() {
     const widget = document.querySelector('[data-ai-chat-widget]');
     if (!widget) return;
+
+    const userId = document.querySelector('meta[name="auth-user-id"]')?.content ?? '';
+    const STORAGE_OPEN = 'certify.aichat.widget.open.' + userId;
+    const STORAGE_CONV = 'certify.aichat.current_conversation_id.' + userId;
+    const STORAGE_CONV_SECTION = 'certify.aichat.current_conversation_section_id.' + userId;
 
     const fab = widget.querySelector('[data-ai-chat-fab]');
     const panel = widget.querySelector('[data-ai-chat-panel]');
@@ -48,6 +48,7 @@ export function initAiChatWidget() {
 
     let lastFocus = null;
     let currentConversationId = null;
+    let historyReady = Promise.resolve();
     try {
         const savedConvId = sessionStorage.getItem(STORAGE_CONV);
         const savedSectionId = sessionStorage.getItem(STORAGE_CONV_SECTION);
@@ -164,6 +165,8 @@ export function initAiChatWidget() {
             }
             return 'AI が応答できませんでした。再度お試しください。';
         }
+        if (err?.status === 403) return 'この会話に追加質問する権限がありません。';
+        if (err?.status === 409) return '応答中です。少し待ってから再送してください。';
         if (err?.type === 'validation') return '入力内容を確認してください (1-2000 文字)。';
         return '送信に失敗しました。時間をおいて再度お試しください。';
     }
@@ -211,6 +214,7 @@ export function initAiChatWidget() {
      * sessionStorage も削除して、次回送信時に新規会話を作る。
      */
     function startNewConversation() {
+        if (sendBtn.disabled) return;
         currentConversationId = null;
         try {
             sessionStorage.removeItem(STORAGE_CONV);
@@ -282,36 +286,47 @@ export function initAiChatWidget() {
                 sessionStorage.setItem(STORAGE_CONV_SECTION, sectionId ?? '');
             } catch (e) {}
 
-            return currentConversationId;
+            await loadConversationHistory(currentConversationId);
+            if (currentConversationId) return currentConversationId;
         }
         throw new Error('conversation id resolution failed');
     }
 
     async function send(content) {
+        if (sendBtn.disabled) return;
         sendBtn.disabled = true;
         input.disabled = true;
-        // 送信直後に入力欄をクリア(楽観的 UI、AI 応答を待たずに空へ戻す)
         input.value = '';
         input.style.height = '';
-        appendUserBubble(content);
-        const typingNode = appendTypingBubble();
-
+        let typingNode = null;
+        let optimistic = null;
         try {
+            await historyReady;
             const convId = await ensureConversation();
+            appendUserBubble(content);
+            optimistic = messagesEl.lastElementChild;
+            typingNode = appendTypingBubble();
             const client = new AiChatClient({
                 storeUrl: `/ai-chat/conversations/${convId}/messages`,
                 onAssistantMessage: (msg) => {
-                    typingNode.remove();
+                    typingNode?.remove();
                     appendAssistantBubble(msg.content ?? '', { isError: msg.status === 'error' });
+                    if (msg.status === 'error') input.value = content;
                 },
                 onError: (err) => {
-                    typingNode.remove();
+                    typingNode?.remove();
                     appendAssistantBubble(describeError(err), { isError: true });
                 },
             });
-            await client.sendSync(content);
+            const accepted = await client.sendSync(content);
+            if (!accepted) {
+                optimistic?.remove();
+                input.value = content;
+            }
         } catch (err) {
-            typingNode.remove();
+            typingNode?.remove();
+            optimistic?.remove();
+            input.value = content;
             appendAssistantBubble('送信に失敗しました。', { isError: true });
         } finally {
             sendBtn.disabled = false;
@@ -320,8 +335,16 @@ export function initAiChatWidget() {
         }
     }
 
+    function prepareSection() {
+        if (!sectionId || currentConversationId || sendBtn.disabled) return;
+        sendBtn.disabled = true;
+        historyReady = ensureConversation().catch(() => {
+            appendAssistantBubble('教材の相談を開けませんでした。', { isError: true });
+        }).finally(() => { sendBtn.disabled = false; });
+    }
+
     // FAB / panel open / close
-    fab.addEventListener('click', () => setOpen(true));
+    fab.addEventListener('click', () => { setOpen(true); prepareSection(); });
     closeBtn?.addEventListener('click', () => setOpen(false));
     fullscreenBtn?.addEventListener('click', () => {
         if (currentConversationId) {
@@ -337,7 +360,8 @@ export function initAiChatWidget() {
 
     // sessionStorage に conversation_id があれば、開時に過去メッセージを復元 (Widget とサイドバーの表示一貫)
     if (currentConversationId) {
-        loadConversationHistory(currentConversationId);
+        sendBtn.disabled = true;
+        historyReady = loadConversationHistory(currentConversationId).finally(() => { sendBtn.disabled = false; });
     }
 
     document.addEventListener('keydown', (e) => {
@@ -368,6 +392,6 @@ export function initAiChatWidget() {
 
     // Restore open state
     try {
-        if (sessionStorage.getItem(STORAGE_OPEN) === '1') setOpen(true);
+        if (sessionStorage.getItem(STORAGE_OPEN) === '1') { setOpen(true); prepareSection(); }
     } catch (e) {}
 }

@@ -7,11 +7,6 @@
     $historyToday = [];
     $history7days = [];
     $history30days = [];
-    $historyAll = auth()->user()->aiChatConversations()
-        ->with(['enrollment.certification', 'section'])
-        ->orderByDesc('last_message_at')
-        ->limit(30)
-        ->get();
     foreach ($historyAll as $h) {
         if ($h->last_message_at?->isToday()) {
             $historyToday[] = $h;
@@ -21,7 +16,6 @@
             $history30days[] = $h;
         }
     }
-    $model = (string) config('ai-chat.gemini.model', 'gemini-2.5-flash');
 @endphp
 
 @section('content')
@@ -36,9 +30,9 @@
         ['label' => \Illuminate\Support\Str::limit($conversation->title, 24)],
     ]" />
 
-    <div class="mt-4 grid grid-cols-1 lg:grid-cols-[280px_minmax(0,1fr)] bg-surface-raised border border-subtle rounded-3xl overflow-hidden shadow-sm h-[calc(100vh-180px)] min-h-[560px]">
+    <div class="mt-4 grid grid-cols-1 grid-rows-[auto_minmax(0,1fr)] lg:grid-rows-1 lg:grid-cols-[280px_minmax(0,1fr)] bg-surface-raised border border-subtle rounded-3xl overflow-hidden shadow-sm h-[calc(100vh-180px)] min-h-[560px]">
         {{-- History sidebar --}}
-        <aside class="hidden lg:flex flex-col bg-[#FCFEFD] border-r border-subtle overflow-y-auto">
+        <aside class="flex flex-col max-h-[180px] lg:max-h-none bg-[#FCFEFD] border-r border-subtle overflow-y-auto">
             <div class="px-5 pt-5 pb-3 flex items-baseline gap-2">
                 <h2 class="font-display font-bold text-base text-ink-900 tracking-tight">AI 相談</h2>
                 <span class="ml-auto text-[11px] text-ink-500 tabular-nums">{{ number_format($historyAll->count()) }} 会話</span>
@@ -53,7 +47,7 @@
             </button>
 
             <div class="px-2.5 pb-4 flex flex-col gap-0.5">
-                @foreach (['今日' => $historyToday, '過去 7 日' => $history7days, '過去 30 日' => $history30days] as $label => $items)
+                @foreach (['今日' => $historyToday, '過去 7 日' => $history7days, 'それ以前' => $history30days] as $label => $items)
                     @if (! empty($items))
                         <div class="text-[10px] font-bold tracking-wider uppercase text-ink-400 px-2.5 pt-3 pb-1">{{ $label }}</div>
                         @foreach ($items as $h)
@@ -61,7 +55,7 @@
                                 class="flex flex-col gap-1 px-3 py-2 rounded-[10px] {{ $h->id === $conversation->id ? 'bg-secondary-50' : 'hover:bg-ink-50' }} transition no-underline">
                                 <div class="text-xs font-semibold line-clamp-2 leading-snug
                                     {{ $h->id === $conversation->id ? 'text-secondary-900' : 'text-ink-800' }}">
-                                    {{ $h->title }}
+                                    <span data-history-title="{{ $h->id }}">{{ $h->title }}</span>
                                 </div>
                                 <div class="text-[10px] text-ink-500">
                                     @if ($h->section?->title)
@@ -98,7 +92,6 @@
                     </div>
                     <div class="flex items-center gap-2 mt-1 flex-wrap">
                         @include('ai-chat._partials.context-badges')
-                        <span class="text-[10px] text-ink-500 font-mono">{{ $model }}</span>
                     </div>
                 </div>
 
@@ -122,13 +115,19 @@
             {{-- Messages --}}
             <div class="flex-1 overflow-y-auto px-8 pt-6 pb-3" data-message-scroller>
                 @if ($conversation->messages->isEmpty())
-                    <div class="max-w-[760px] mx-auto text-center text-sm text-ink-500 py-12">
+                    <div data-empty-chat class="max-w-[760px] mx-auto text-center text-sm text-ink-500 py-12">
                         まだメッセージはありません。下から最初の質問を送ってみよう。
                     </div>
-                @else
-                    @include('ai-chat._partials.message-list')
                 @endif
+                @include('ai-chat._partials.message-list')
             </div>
+
+            @if (blank(config('ai-chat.gemini.api_key')))
+                <p class="px-6 pt-2 text-xs text-danger-700" role="status">AI 相談は現在利用できません（API キーが未設定です）。履歴の閲覧・編集は可能です。</p>
+            @endif
+            @if ($conversation->context_type === 'section' && ! $conversation->section)
+                <p class="px-6 pt-2 text-xs text-danger-700" role="status">教材の閲覧権限がないため、この会話への追加質問はできません。</p>
+            @endif
 
             {{-- Composer --}}
             <div class="px-6 py-4 backdrop-blur-sm bg-white/70 border-t border-subtle">
