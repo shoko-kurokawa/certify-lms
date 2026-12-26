@@ -7,12 +7,22 @@ namespace Tests\Feature\UseCases\Dashboard;
 use App\Enums\EnrollmentStatus;
 use App\Models\Certification;
 use App\Models\Enrollment;
+use App\Models\MockExam;
+use App\Models\MockExamSession;
 use App\Models\User;
 use App\Services\EnrollmentStatusChangeService;
 use App\UseCases\Dashboard\FetchAdminDashboardAction;
+use App\UseCases\Enrollment\DestroyAction;
+use App\UseCases\Enrollment\FailAction;
+use App\UseCases\Enrollment\ReceiveCertificateAction;
+use App\UseCases\Enrollment\ResumeAction;
+use App\UseCases\Enrollment\StoreAction;
+use App\UseCases\User\WithdrawAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use RuntimeException;
 use Tests\TestCase;
 
 /**
@@ -157,4 +167,212 @@ class AdminDashboardCacheTest extends TestCase
             '状態遷移後は修了率キャッシュも無効化され、最新の修了率(1/2)が返るはず',
         );
     }
+
+    private function assertBothCached(): void
+    {
+        $this->assertTrue(Cache::has(config('dashboard.admin_kpi_cache_key')));
+        $this->assertTrue(Cache::has(config('dashboard.admin_completion_rate_cache_key')));
+    }
+
+    private function assertBothInvalidated(): void
+    {
+        $this->assertFalse(Cache::has(config('dashboard.admin_kpi_cache_key')));
+        $this->assertFalse(Cache::has(config('dashboard.admin_completion_rate_cache_key')));
+    }
+
+    public function test_cold_and_warm_fetch_execute_three_and_zero_aggregate_queries(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $cert = Certification::factory()->published()->create();
+        Enrollment::factory()->for($cert)->learning()->count(5)->create();
+
+        $action = app(FetchAdminDashboardAction::class);
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        $first = $action($admin);
+        $coldQueries = count(DB::getQueryLog());
+        DB::flushQueryLog();
+        $second = $action($admin);
+        $warmQueries = count(DB::getQueryLog());
+        DB::disableQueryLog();
+
+        fwrite(STDOUT, sprintf("\nAdmin aggregate queries: cold = %d, warm = %d\n", $coldQueries, $warmQueries));
+        $this->assertSame(3, $coldQueries);
+        $this->assertSame(0, $warmQueries);
+        $this->assertSame($first->kpi, $second->kpi);
+        $this->assertEquals($first->completionRateByCertification, $second->completionRateByCertification);
+        $this->assertBothCached();
+    }
+
+    public function test_configured_ttl_refreshes_both_aggregates_after_non_transition_changes(): void
+    {
+        config(['dashboard.admin_cache_ttl_seconds' => 10]);
+        $admin = User::factory()->admin()->create();
+        $cert = Certification::factory()->published()->create(['name' => '旧資格名']);
+        Enrollment::factory()->for($cert)->learning()->create();
+
+        $action = app(FetchAdminDashboardAction::class);
+        $start = now()->startOfSecond()->toImmutable();
+        $this->travelTo($start);
+        $first = $action($admin);
+        $this->assertBothCached();
+        $cert->update(['name' => '新資格名', 'status' => 'archived']);
+        // 直接のデータ変更（状態遷移の記録経路を通さない）は TTL によって反映する。
+        Enrollment::factory()->for($cert)->passed()->create();
+        $this->travelTo($start->addSeconds(9));
+        $beforeExpiry = $action($admin);
+        $this->assertSame($first->kpi, $beforeExpiry->kpi);
+        $this->assertSame(0.0, $beforeExpiry->completionRateByCertification->first()['completion_rate']);
+        $this->assertSame('旧資格名', $beforeExpiry->completionRateByCertification->first()['certification_name']);
+
+        $this->travelTo($start->addSeconds(11));
+        $afterExpiry = $action($admin);
+        $this->assertSame(1, $afterExpiry->kpi['passed_count']);
+        $this->assertSame('新資格名', $afterExpiry->kpi['by_certification'][0]['certification_name']);
+        $this->assertSame(0.5, $afterExpiry->completionRateByCertification->first()['completion_rate']);
+        $this->assertSame('新資格名', $afterExpiry->completionRateByCertification->first()['certification_name']);
+        $this->assertBothCached();
+        $this->travelBack();
+    }
+
+    public function test_zero_ttl_disables_cache(): void
+    {
+        config(['dashboard.admin_cache_ttl_seconds' => 0]);
+        $admin = User::factory()->admin()->create();
+        $cert = Certification::factory()->published()->create();
+        $action = app(FetchAdminDashboardAction::class);
+        $this->assertSame(0, $action($admin)->kpi['total']);
+        Enrollment::factory()->for($cert)->passed()->create();
+        $after = $action($admin);
+        $this->assertSame(1, $after->kpi['passed_count']);
+        $this->assertSame(1.0, $after->completionRateByCertification->first()['completion_rate']);
+        $this->assertBothInvalidated();
+    }
+
+    public function test_real_enrollment_create_and_destroy_invalidate_only_admin_aggregate_keys(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $student = User::factory()->student()->create();
+        $cert = Certification::factory()->published()->create();
+        Enrollment::factory()->for($cert)->passed()->create();
+        Cache::put('unrelated-cache', 'keep', 300);
+        $action = app(FetchAdminDashboardAction::class);
+        $this->assertSame(1.0, $action($admin)->completionRateByCertification->first()['completion_rate']);
+        $this->assertBothCached();
+
+        // 実際の登録 Action は初回状態遷移ログを記録する。
+        $created = app(StoreAction::class)($student, ['certification_id' => $cert->id]);
+        $this->assertBothInvalidated();
+        $afterCreate = $action($admin);
+        $this->assertSame(1, $afterCreate->kpi['learning_count']);
+        $this->assertSame(0.5, $afterCreate->completionRateByCertification->first()['completion_rate']);
+
+        // 実際の受講解除 Action は SoftDelete のため、状態ログ経路とは別に無効化する。
+        app(DestroyAction::class)($created);
+        $this->assertBothInvalidated();
+        $afterDestroy = $action($admin);
+        $this->assertSame(0, $afterDestroy->kpi['learning_count']);
+        $this->assertSame(1.0, $afterDestroy->completionRateByCertification->first()['completion_rate']);
+        $this->assertSame('keep', Cache::get('unrelated-cache'));
+    }
+
+    public function test_real_fail_resume_and_automatic_fail_invalidate_both_aggregates(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $cert = Certification::factory()->published()->create();
+        $enrollment = Enrollment::factory()->for($cert)->learning()->create([
+            'exam_date' => now()->subDay()->toDateString(),
+        ]);
+        $action = app(FetchAdminDashboardAction::class);
+        $action($admin);
+        $this->assertBothCached();
+
+        app(FailAction::class)($enrollment, $admin, '確認用');
+        $this->assertBothInvalidated();
+        $afterFail = $action($admin);
+        $this->assertSame(1, $afterFail->kpi['failed_count']);
+        $this->assertSame(1, $afterFail->completionRateByCertification->first()['failed']);
+
+        app(ResumeAction::class)($enrollment->refresh(), $admin);
+        $this->assertBothInvalidated();
+        $afterResume = $action($admin);
+        $this->assertSame(1, $afterResume->kpi['learning_count']);
+        $this->assertSame(1, $afterResume->completionRateByCertification->first()['learning']);
+
+        $this->artisan('enrollments:fail-expired')->assertExitCode(0);
+        $this->assertBothInvalidated();
+        $afterAutomaticFail = $action($admin);
+        $this->assertSame(1, $afterAutomaticFail->kpi['failed_count']);
+        $this->assertSame(1, $afterAutomaticFail->completionRateByCertification->first()['failed']);
+    }
+
+    public function test_real_certificate_receive_refreshes_kpi_and_completion_rate(): void
+    {
+        Storage::fake('private');
+        $admin = User::factory()->admin()->create();
+        $student = User::factory()->student()->create();
+        $cert = Certification::factory()->published()->create();
+        $enrollment = Enrollment::factory()->for($student)->for($cert)->learning()->create();
+        $exam = MockExam::factory()->for($cert)->published()->create();
+        MockExamSession::factory()->for($enrollment)->for($exam)->graded()->create();
+        $action = app(FetchAdminDashboardAction::class);
+        $this->assertSame(0.0, $action($admin)->completionRateByCertification->first()['completion_rate']);
+        $this->assertBothCached();
+
+        app(ReceiveCertificateAction::class)($enrollment);
+        $this->assertBothInvalidated();
+        $after = $action($admin);
+        $this->assertSame(0, $after->kpi['learning_count']);
+        $this->assertSame(1, $after->kpi['passed_count']);
+        $this->assertSame(1.0, $after->completionRateByCertification->first()['completion_rate']);
+    }
+
+    public function test_student_withdrawal_invalidates_both_aggregates_without_changing_existing_count_rules(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $student = User::factory()->student()->create();
+        $cert = Certification::factory()->published()->create();
+        Enrollment::factory()->for($student)->for($cert)->learning()->create();
+        $action = app(FetchAdminDashboardAction::class);
+        $before = $action($admin);
+        $this->assertBothCached();
+
+        app(WithdrawAction::class)($student, $admin);
+        $this->assertBothInvalidated();
+        // 退会後も受講登録が残る現行の集計定義をキャッシュ化で変更しない。
+        $after = $action($admin);
+        $this->assertSame($before->kpi, $after->kpi);
+        $this->assertEquals($before->completionRateByCertification, $after->completionRateByCertification);
+        $this->assertBothCached();
+    }
+
+    public function test_status_change_does_not_invalidate_cache_before_commit_or_on_rollback(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $cert = Certification::factory()->published()->create();
+        $enrollment = Enrollment::factory()->for($cert)->learning()->create();
+        $action = app(FetchAdminDashboardAction::class);
+        $action($admin);
+
+        try {
+            DB::transaction(function () use ($enrollment, $admin): void {
+                $enrollment->update(['status' => EnrollmentStatus::Passed]);
+                app(EnrollmentStatusChangeService::class)->recordStatusChange(
+                    $enrollment, EnrollmentStatus::Learning, EnrollmentStatus::Passed, $admin,
+                );
+                $this->assertBothCached();
+                throw new RuntimeException('Rollback verification');
+            });
+            $this->fail('Expected rollback.');
+        } catch (RuntimeException $e) {
+            $this->assertSame('Rollback verification', $e->getMessage());
+        }
+
+        $this->assertBothCached();
+        $this->assertSame(EnrollmentStatus::Learning, $enrollment->fresh()->status);
+        $after = $action($admin);
+        $this->assertSame(1, $after->kpi['learning_count']);
+        $this->assertSame(0.0, $after->completionRateByCertification->first()['completion_rate']);
+    }
+
 }

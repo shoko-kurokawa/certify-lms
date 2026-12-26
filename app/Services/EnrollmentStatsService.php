@@ -5,16 +5,20 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Enums\EnrollmentStatus;
+use Closure;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 /**
  * Enrollment 集計を提供する Service。admin ダッシュボード KPI で利用される。
  *
- * 全体 KPI(adminKpi)と資格別修了率(completionRateByCertification)は全 enrollment を走査する重い集計。
+ * 全体 KPI(adminKpi)と資格別修了率(completionRateByCertification)のみ集計結果をキャッシュする。
  *
  * 集計対象は SoftDelete 除外。paused 集計は採用しない(3 値モデル)。
- * 受講生ダッシュボードの Action / Controller テストで Mockery 経由 mock するため `final` は付けない。
+ * Dashboard Action / Controller テストで Mockery 経由 mock するため `final` は付けない。
  */
 class EnrollmentStatsService
 {
@@ -24,6 +28,14 @@ class EnrollmentStatsService
      * @return array{learning_count: int, passed_count: int, failed_count: int, total: int, by_certification: array<int, array{certification_id: string, certification_name: string, learning: int, passed: int, failed: int, total: int}>}
      */
     public function adminKpi(): array
+    {
+        return $this->rememberAdminAggregate(
+            config('dashboard.admin_kpi_cache_key'),
+            fn (): array => $this->computeAdminKpi(),
+        );
+    }
+
+    private function computeAdminKpi(): array
     {
         $counts = DB::table('enrollments')
             ->whereNull('deleted_at')
@@ -77,6 +89,14 @@ class EnrollmentStatsService
      */
     public function completionRateByCertification(): Collection
     {
+        return $this->rememberAdminAggregate(
+            config('dashboard.admin_completion_rate_cache_key'),
+            fn (): Collection => $this->computeCompletionRateByCertification(),
+        );
+    }
+
+    private function computeCompletionRateByCertification(): Collection
+    {
         return collect($this->byCertification())
             ->filter(fn (array $row): bool => $row['total'] > 0)
             ->map(function (array $row): array {
@@ -86,6 +106,61 @@ class EnrollmentStatsService
             })
             ->sortByDesc('total')
             ->values();
+    }
+
+    /**
+     * 管理者用集計だけを既定のキャッシュストアで再利用する。
+     * ヒット時にロックは不要。ミス時は無効化と同じロックを使い、
+     * 状態遷移前の集計が無効化後に書き戻される競合を抑止する。
+     */
+    private function rememberAdminAggregate(string $key, Closure $compute): mixed
+    {
+        $ttl = (int) config('dashboard.admin_cache_ttl_seconds');
+        if ($ttl <= 0) {
+            return $compute();
+        }
+
+        $cached = Cache::get($key);
+        if ($cached !== null) {
+            return $cached;
+        }
+
+        try {
+            return Cache::lock(config('dashboard.admin_cache_lock_key'), 60)
+                ->block(5, fn () => Cache::remember($key, $ttl, $compute));
+        } catch (LockTimeoutException) {
+            // ロック待ちが長いときは古い集計を保存せず、DB から直接表示する。
+            return $compute();
+        }
+    }
+
+    /** 状態変更が確定した後、全体 KPI と資格別修了率の両方を無効化する。 */
+    public static function invalidateAdminDashboardCacheAfterCommit(): void
+    {
+        $invalidate = static function (): void {
+            $forget = static function (): void {
+                Cache::forget(config('dashboard.admin_kpi_cache_key'));
+                Cache::forget(config('dashboard.admin_completion_rate_cache_key'));
+            };
+
+            try {
+                Cache::lock(config('dashboard.admin_cache_lock_key'), 60)->block(5, $forget);
+            } catch (Throwable $e) {
+                // commit 済みの業務操作をキャッシュ障害で失敗扱いにしない。
+                report($e);
+                try {
+                    $forget();
+                } catch (Throwable $cacheError) {
+                    report($cacheError);
+                }
+            }
+        };
+
+        if (DB::transactionLevel() > 0) {
+            DB::afterCommit($invalidate);
+        } else {
+            $invalidate();
+        }
     }
 
     /**
