@@ -15,11 +15,13 @@ use Tests\TestCase;
 class GeminiServiceMockTest extends TestCase
 {
     private const URL = GeminiService::BASE_URL.'fixture-model:generateContent';
+
     private const CONTENTS = [
         ['role' => 'user', 'parts' => [['text' => '最初の質問']]],
         ['role' => 'model', 'parts' => [['text' => '最初の回答']]],
         ['role' => 'user', 'parts' => [['text' => '続けて質問']]],
     ];
+
     private const PROMPT = '学習を支援する日本語の回答を返してください。';
 
     protected function setUp(): void

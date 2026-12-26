@@ -7,6 +7,7 @@ namespace Tests\Feature\Http\Settings;
 use App\Models\Meeting;
 use App\Models\User;
 use App\Services\GoogleCalendarService;
+use Database\Seeders\GoogleCalendarCredentialSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
@@ -185,7 +186,7 @@ class GoogleCalendarTest extends TestCase
         Http::fake();
         $coach = User::factory()->coach()->create(['email' => 'coach@certify-lms.test']);
         $demo = User::factory()->coach()->create(['email' => 'coach2@certify-lms.test']);
-        $this->seed(\Database\Seeders\GoogleCalendarCredentialSeeder::class);
+        $this->seed(GoogleCalendarCredentialSeeder::class);
 
         $this->assertNull($coach->googleCredential()->first());
         $credential = $demo->googleCredential()->firstOrFail();

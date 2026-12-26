@@ -74,8 +74,7 @@ class SendMeetingRemindersCommandTest extends TestCase
 
     private function assertReceipt(Meeting $meeting, User $user, MeetingReminderWindow $window): void
     {
-        $notification = $user->notifications()->get()->first(fn ($item) =>
-            ($item->data['target_id'] ?? null) === $meeting->id
+        $notification = $user->notifications()->get()->first(fn ($item) => ($item->data['target_id'] ?? null) === $meeting->id
                 && ($item->data['reminder_window'] ?? null) === $window->value);
         $this->assertNotNull($notification);
         $this->assertSame(NotificationType::MeetingReminder->value, $notification->data['notification_type']);
@@ -85,8 +84,7 @@ class SendMeetingRemindersCommandTest extends TestCase
             ->where('user_id', $user->id)->where('window', $window->value)->sole();
         $this->assertNotNull($receipt->database_sent_at);
         $this->assertNotNull($receipt->mail_sent_at);
-        Mail::assertSent(InteractionNotificationMail::class, fn ($mail) =>
-            $mail->hasTo($user->email)
+        Mail::assertSent(InteractionNotificationMail::class, fn ($mail) => $mail->hasTo($user->email)
                 && $mail->notificationType === NotificationType::MeetingReminder
                 && $mail->title === $window->title());
     }

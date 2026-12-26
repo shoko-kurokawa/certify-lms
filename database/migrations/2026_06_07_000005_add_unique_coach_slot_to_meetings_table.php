@@ -19,7 +19,7 @@ return new class extends Migration
             ->first();
 
         if ($duplicate !== null) {
-            throw new \RuntimeException('同一コーチ・同一時刻の面談が重複しています。既存データを確認してからマイグレーションを再実行してください。');
+            throw new RuntimeException('同一コーチ・同一時刻の面談が重複しています。既存データを確認してからマイグレーションを再実行してください。');
         }
 
         Schema::table('meetings', function (Blueprint $table) {

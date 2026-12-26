@@ -22,7 +22,7 @@ class StripeWebhookController extends Controller
 
         try {
             $event = Webhook::constructEvent($request->getContent(), (string) $request->header('Stripe-Signature'), $secret);
-        } catch (UnexpectedValueException | SignatureVerificationException $e) {
+        } catch (UnexpectedValueException|SignatureVerificationException $e) {
             return response()->json(['message' => 'Invalid webhook.'], 400);
         }
 

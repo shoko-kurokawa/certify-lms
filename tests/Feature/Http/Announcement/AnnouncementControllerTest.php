@@ -40,8 +40,7 @@ class AnnouncementControllerTest extends TestCase
         $this->assertSame($announcement->id, $notice->data['target_id']);
         $this->assertSame($announcement->title, $notice->data['title']);
         $this->assertSame($announcement->body, $notice->data['body']);
-        Mail::assertSent(InteractionNotificationMail::class, fn ($mail) =>
-            $mail->hasTo($student->email)
+        Mail::assertSent(InteractionNotificationMail::class, fn ($mail) => $mail->hasTo($student->email)
             && $mail->notificationType === NotificationType::AdminAnnouncement
             && $mail->title === $announcement->title
             && $mail->body === $announcement->body);

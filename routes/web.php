@@ -2,8 +2,11 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\AiChatController;
+use App\Http\Controllers\AnnouncementController;
 use App\Http\Controllers\Auth\OnboardingController;
 use App\Http\Controllers\BrowseController;
+use App\Http\Controllers\CertificateController;
 use App\Http\Controllers\CertificationCatalogController;
 use App\Http\Controllers\CertificationCategoryController;
 use App\Http\Controllers\CertificationCoachAssignmentController;
@@ -13,11 +16,14 @@ use App\Http\Controllers\ChatRoomController;
 use App\Http\Controllers\ContentSearchController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EnrollmentController;
+use App\Http\Controllers\EnrollmentGoalController;
 use App\Http\Controllers\EnrollmentManagementController;
+use App\Http\Controllers\EnrollmentNoteController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\LearningHourTargetController;
 use App\Http\Controllers\MeetingController;
 use App\Http\Controllers\MeetingPackController;
+use App\Http\Controllers\MeetingQuotaCheckoutController;
 use App\Http\Controllers\MeetingQuotaHistoryController;
 use App\Http\Controllers\MockExamAnswerController;
 use App\Http\Controllers\MockExamCatalogController;
@@ -25,6 +31,7 @@ use App\Http\Controllers\MockExamController;
 use App\Http\Controllers\MockExamQuestionController;
 use App\Http\Controllers\MockExamSessionController;
 use App\Http\Controllers\MockExamSessionMonitorController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PartController;
 use App\Http\Controllers\PlanController;
 use App\Http\Controllers\QaReplyController;
@@ -41,10 +48,16 @@ use App\Http\Controllers\SectionQuestionController;
 use App\Http\Controllers\SectionQuizController;
 use App\Http\Controllers\SectionQuizResultController;
 use App\Http\Controllers\Settings\AvailabilityController as SettingsAvailabilityController;
+use App\Http\Controllers\Settings\AvatarController;
+use App\Http\Controllers\Settings\GoogleCalendarController;
+use App\Http\Controllers\Settings\PasswordController;
+use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\Settings\SettingsDefaultEnrollmentController;
+use App\Http\Controllers\StripeWebhookController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\WeakDrillController;
 use App\Http\Controllers\WeakDrillResultController;
+use App\Http\Middleware\EnsureAiChatAvailable;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -71,7 +84,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard.index');
 
     // 修了証は卒業後も取得可能。個別認可は CertificatePolicy に委譲する。
-    Route::get('certificates/{certificate}/download', [\App\Http\Controllers\CertificateController::class, 'download'])->name('certificates.download');
+    Route::get('certificates/{certificate}/download', [CertificateController::class, 'download'])->name('certificates.download');
 
     // 受講登録(3 ロール共有: student=自分のみ / coach=担当範囲 / admin=全件)。
     // 認可は EnrollmentPolicy::viewAny / view で 3 ロール対応済。閲覧範囲は EnrollmentController で
@@ -172,10 +185,10 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->group(function () {
 
     // お知らせ配信（配信後の編集・取消・再配信ルートは提供しない）
     Route::prefix('announcements')->name('admin.announcements.')->group(function () {
-        Route::get('/', [\App\Http\Controllers\AnnouncementController::class, 'index'])->name('index');
-        Route::get('create', [\App\Http\Controllers\AnnouncementController::class, 'create'])->name('create');
-        Route::post('/', [\App\Http\Controllers\AnnouncementController::class, 'store'])->name('store');
-        Route::get('{announcement}', [\App\Http\Controllers\AnnouncementController::class, 'show'])->name('show');
+        Route::get('/', [AnnouncementController::class, 'index'])->name('index');
+        Route::get('create', [AnnouncementController::class, 'create'])->name('create');
+        Route::post('/', [AnnouncementController::class, 'store'])->name('store');
+        Route::get('{announcement}', [AnnouncementController::class, 'show'])->name('show');
     });
 
     // 面談パック管理 (admin のみ)
@@ -503,9 +516,9 @@ Route::middleware(['auth', 'role:coach'])
 
 // Google カレンダー連携はコーチ本人のみ。設定画面へ固定で戻す。
 Route::middleware(['auth', 'role:coach'])->prefix('settings/google-calendar')->name('settings.google-calendar.')->group(function () {
-    Route::get('connect', [\App\Http\Controllers\Settings\GoogleCalendarController::class, 'redirect'])->name('redirect');
-    Route::get('callback', [\App\Http\Controllers\Settings\GoogleCalendarController::class, 'callback'])->name('callback');
-    Route::delete('/', [\App\Http\Controllers\Settings\GoogleCalendarController::class, 'destroy'])->name('destroy');
+    Route::get('connect', [GoogleCalendarController::class, 'redirect'])->name('redirect');
+    Route::get('callback', [GoogleCalendarController::class, 'callback'])->name('callback');
+    Route::delete('/', [GoogleCalendarController::class, 'destroy'])->name('destroy');
 });
 
 // ============================================================
@@ -514,12 +527,12 @@ Route::middleware(['auth', 'role:coach'])->prefix('settings/google-calendar')->n
 Route::middleware(['auth', 'role:student', 'active-learning'])->prefix('meeting-quota')->name('meeting-quota.')->group(function () {
     // 面談回数履歴
     Route::get('history', [MeetingQuotaHistoryController::class, 'index'])->name('history');
-    Route::get('checkout', [\App\Http\Controllers\MeetingQuotaCheckoutController::class, 'select'])->name('checkout.select');
-    Route::post('checkout', [\App\Http\Controllers\MeetingQuotaCheckoutController::class, 'create'])->middleware('throttle:10,1')->name('checkout.create');
-    Route::get('success', [\App\Http\Controllers\MeetingQuotaCheckoutController::class, 'success'])->name('success');
+    Route::get('checkout', [MeetingQuotaCheckoutController::class, 'select'])->name('checkout.select');
+    Route::post('checkout', [MeetingQuotaCheckoutController::class, 'create'])->middleware('throttle:10,1')->name('checkout.create');
+    Route::get('success', [MeetingQuotaCheckoutController::class, 'success'])->name('success');
 });
 
-Route::post('webhooks/stripe', \App\Http\Controllers\StripeWebhookController::class)->name('webhooks.stripe');
+Route::post('webhooks/stripe', StripeWebhookController::class)->name('webhooks.stripe');
 
 // ============================================================
 // 開発専用: 共通コンポーネントショーケース(APP_ENV=local のみ表示)
@@ -562,24 +575,24 @@ Route::middleware(['auth', 'role:admin'])
 // 通知一覧・既読化 — 卒業後も利用可能
 // ============================================================
 Route::middleware('auth')->prefix('notifications')->name('notifications.')->group(function () {
-    Route::get('/', [\App\Http\Controllers\NotificationController::class, 'index'])->name('index');
-    Route::post('read-all', [\App\Http\Controllers\NotificationController::class, 'markAllAsRead'])->name('markAllAsRead');
-    Route::get('{notification}', [\App\Http\Controllers\NotificationController::class, 'show'])->name('show');
-    Route::post('{notification}/read', [\App\Http\Controllers\NotificationController::class, 'markAsRead'])->name('markAsRead');
+    Route::get('/', [NotificationController::class, 'index'])->name('index');
+    Route::post('read-all', [NotificationController::class, 'markAllAsRead'])->name('markAllAsRead');
+    Route::get('{notification}', [NotificationController::class, 'show'])->name('show');
+    Route::post('{notification}/read', [NotificationController::class, 'markAsRead'])->name('markAsRead');
 });
 
 // ============================================================
 // 個人学習目標 — 受講中の受講生本人のみ操作可能
 // ============================================================
 Route::middleware(['auth', 'role:student', 'active-learning'])->group(function () {
-    Route::post('enrollments/{enrollment}/goals', [\App\Http\Controllers\EnrollmentGoalController::class, 'store'])->name('enrollments.goals.store');
+    Route::post('enrollments/{enrollment}/goals', [EnrollmentGoalController::class, 'store'])->name('enrollments.goals.store');
 
     Route::prefix('enrollment-goals')->name('enrollment-goals.')->group(function () {
-        Route::get('{goal}/edit', [\App\Http\Controllers\EnrollmentGoalController::class, 'edit'])->name('edit');
-        Route::patch('{goal}', [\App\Http\Controllers\EnrollmentGoalController::class, 'update'])->name('update');
-        Route::delete('{goal}', [\App\Http\Controllers\EnrollmentGoalController::class, 'destroy'])->name('destroy');
-        Route::post('{goal}/achieve', [\App\Http\Controllers\EnrollmentGoalController::class, 'markAchieved'])->name('markAchieved');
-        Route::delete('{goal}/achieve', [\App\Http\Controllers\EnrollmentGoalController::class, 'unmarkAchieved'])->name('unmarkAchieved');
+        Route::get('{goal}/edit', [EnrollmentGoalController::class, 'edit'])->name('edit');
+        Route::patch('{goal}', [EnrollmentGoalController::class, 'update'])->name('update');
+        Route::delete('{goal}', [EnrollmentGoalController::class, 'destroy'])->name('destroy');
+        Route::post('{goal}/achieve', [EnrollmentGoalController::class, 'markAchieved'])->name('markAchieved');
+        Route::delete('{goal}/achieve', [EnrollmentGoalController::class, 'unmarkAchieved'])->name('unmarkAchieved');
     });
 });
 
@@ -587,35 +600,35 @@ Route::middleware(['auth', 'role:student', 'active-learning'])->group(function (
 // 共通設定 — 全認証ユーザー(卒業後も利用可能)
 // ============================================================
 Route::middleware('auth')->prefix('settings')->name('settings.')->group(function () {
-    Route::get('profile', [\App\Http\Controllers\Settings\ProfileController::class, 'edit'])->name('profile.edit');
-    Route::patch('profile', [\App\Http\Controllers\Settings\ProfileController::class, 'update'])->name('profile.update');
-    Route::post('avatar', [\App\Http\Controllers\Settings\AvatarController::class, 'store'])->name('avatar.store');
-    Route::delete('avatar', [\App\Http\Controllers\Settings\AvatarController::class, 'destroy'])->name('avatar.destroy');
-    Route::put('password', [\App\Http\Controllers\Settings\PasswordController::class, 'update'])->name('password.update');
+    Route::get('profile', [ProfileController::class, 'edit'])->name('profile.edit');
+    Route::patch('profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::post('avatar', [AvatarController::class, 'store'])->name('avatar.store');
+    Route::delete('avatar', [AvatarController::class, 'destroy'])->name('avatar.destroy');
+    Route::put('password', [PasswordController::class, 'update'])->name('password.update');
 });
 
 // ============================================================
 // 受講生メモ — 担当コーチ・管理者のみ
 // ============================================================
 Route::middleware(['auth', 'role:coach,admin'])->group(function () {
-    Route::post('enrollments/{enrollment}/notes', [\App\Http\Controllers\EnrollmentNoteController::class, 'store'])->name('enrollments.notes.store');
+    Route::post('enrollments/{enrollment}/notes', [EnrollmentNoteController::class, 'store'])->name('enrollments.notes.store');
 
     Route::prefix('enrollment-notes')->name('enrollment-notes.')->group(function () {
-        Route::get('{note}/edit', [\App\Http\Controllers\EnrollmentNoteController::class, 'edit'])->name('edit');
-        Route::patch('{note}', [\App\Http\Controllers\EnrollmentNoteController::class, 'update'])->name('update');
-        Route::delete('{note}', [\App\Http\Controllers\EnrollmentNoteController::class, 'destroy'])->name('destroy');
+        Route::get('{note}/edit', [EnrollmentNoteController::class, 'edit'])->name('edit');
+        Route::patch('{note}', [EnrollmentNoteController::class, 'update'])->name('update');
+        Route::delete('{note}', [EnrollmentNoteController::class, 'destroy'])->name('destroy');
     });
 });
 
 // ============================================================
 // AI 相談 — 機能 ON かつ受講中の受講生、会話は本人のみ
 // ============================================================
-Route::middleware(['auth', \App\Http\Middleware\EnsureAiChatAvailable::class])
+Route::middleware(['auth', EnsureAiChatAvailable::class])
     ->prefix('ai-chat')->name('ai-chat.')->group(function () {
-        Route::get('/', [\App\Http\Controllers\AiChatController::class, 'index'])->name('index');
-        Route::post('conversations', [\App\Http\Controllers\AiChatController::class, 'store'])->name('conversations.store');
-        Route::get('conversations/{conversation}', [\App\Http\Controllers\AiChatController::class, 'show'])->name('conversations.show');
-        Route::patch('conversations/{conversation}', [\App\Http\Controllers\AiChatController::class, 'update'])->name('conversations.update');
-        Route::delete('conversations/{conversation}', [\App\Http\Controllers\AiChatController::class, 'destroy'])->name('conversations.destroy');
-        Route::post('conversations/{conversation}/messages', [\App\Http\Controllers\AiChatController::class, 'storeMessage'])->name('conversations.messages.store');
+        Route::get('/', [AiChatController::class, 'index'])->name('index');
+        Route::post('conversations', [AiChatController::class, 'store'])->name('conversations.store');
+        Route::get('conversations/{conversation}', [AiChatController::class, 'show'])->name('conversations.show');
+        Route::patch('conversations/{conversation}', [AiChatController::class, 'update'])->name('conversations.update');
+        Route::delete('conversations/{conversation}', [AiChatController::class, 'destroy'])->name('conversations.destroy');
+        Route::post('conversations/{conversation}/messages', [AiChatController::class, 'storeMessage'])->name('conversations.messages.store');
     });

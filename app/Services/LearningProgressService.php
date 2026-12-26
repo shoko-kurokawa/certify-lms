@@ -227,6 +227,7 @@ final class LearningProgressService
      * 受講登録単位の読了済 Section ID。対象 ID が指定された場合だけ範囲を絞る。
      *
      * @param Collection<int, string>|null $sectionIds
+     *
      * @return array<int, string>
      */
     public function completedSectionIds(?Enrollment $enrollment, ?Collection $sectionIds = null): array

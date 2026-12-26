@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Http\MeetingQuota;
 
+use App\Enums\MeetingPackStatus;
 use App\Enums\PaymentStatus;
 use App\Models\MeetingPack;
 use App\Models\Payment;
@@ -12,6 +13,7 @@ use App\Services\MeetingQuotaService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\Group;
 use Tests\TestCase;
 
@@ -117,7 +119,7 @@ class StripeCheckoutTest extends TestCase
         foreach ([MeetingPack::factory()->draft()->create(), MeetingPack::factory()->archived()->create()] as $pack) {
             $this->actingAs($student)->post(route('meeting-quota.checkout.create'), ['meeting_pack_id' => $pack->id])->assertNotFound();
         }
-        $this->post(route('meeting-quota.checkout.create'), ['meeting_pack_id' => (string) \Illuminate\Support\Str::ulid()])->assertNotFound();
+        $this->post(route('meeting-quota.checkout.create'), ['meeting_pack_id' => (string) Str::ulid()])->assertNotFound();
         $this->assertDatabaseCount('payments', 0);
         Http::assertNothingSent();
     }
@@ -214,7 +216,7 @@ class StripeCheckoutTest extends TestCase
         }
         $admin = User::factory()->admin()->create();
         $this->actingAs($admin)->get(route('admin.meeting-packs.show', $pack))->assertOk()->assertSee('決済完了');
-        $pack->update(['status' => \App\Enums\MeetingPackStatus::Archived]);
+        $pack->update(['status' => MeetingPackStatus::Archived]);
         $this->deleteJson(route('admin.meeting-packs.destroy', $pack))
             ->assertStatus(409);
 
@@ -225,5 +227,5 @@ class StripeCheckoutTest extends TestCase
 
         $this->assertDatabaseHas('meeting_packs', ['id' => $pack->id]);
         $this->assertSame(5, Payment::query()->where('meeting_pack_id', $pack->id)->count());
-            }
+    }
 }

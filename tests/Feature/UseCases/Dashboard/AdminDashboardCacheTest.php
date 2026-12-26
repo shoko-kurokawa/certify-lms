@@ -374,5 +374,4 @@ class AdminDashboardCacheTest extends TestCase
         $this->assertSame(1, $after->kpi['learning_count']);
         $this->assertSame(0.0, $after->completionRateByCertification->first()['completion_rate']);
     }
-
 }
