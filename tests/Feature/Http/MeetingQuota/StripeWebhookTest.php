@@ -17,8 +17,11 @@ use Database\Seeders\PaymentDemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\Group;
+use Tests\Support\StripeWebhookSignature;
 use Tests\TestCase;
 
+#[Group('external-api')]
 class StripeWebhookTest extends TestCase
 {
     use RefreshDatabase;
@@ -72,9 +75,7 @@ class StripeWebhookTest extends TestCase
 
     private function signature(string $payload, ?int $timestamp = null): string
     {
-        $timestamp ??= time();
-
-        return 't='.$timestamp.',v1='.hash_hmac('sha256', $timestamp.'.'.$payload, self::SECRET);
+        return StripeWebhookSignature::make($payload, self::SECRET, $timestamp);
     }
 
     private function deliver(string $payload, ?string $signature = null): TestResponse
@@ -152,6 +153,25 @@ class StripeWebhookTest extends TestCase
         $this->assertSame(PaymentStatus::Pending, $payment->fresh()->status);
         $this->assertSame(0, $this->remaining($payment));
         $this->assertDatabaseCount('meeting_quota_transactions', 0);
+    }
+
+    public function test_absent_header_wrong_secret_and_signed_malformed_body_do_not_grant(): void
+    {
+        $payment = $this->payment();
+        $payload = $this->payload($payment);
+
+        $this->call('POST', route('webhooks.stripe'), [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_ACCEPT' => 'application/json',
+        ], $payload)->assertStatus(400);
+        $this->deliver($payload, StripeWebhookSignature::make($payload, 'whsec_wrong_test_secret'))->assertStatus(400);
+        $malformed = '{"object":';
+        $this->deliver($malformed, $this->signature($malformed))->assertStatus(400);
+
+        $this->assertSame(PaymentStatus::Pending, $payment->fresh()->status);
+        $this->assertSame(0, $this->remaining($payment));
+        $this->assertDatabaseCount('meeting_quota_transactions', 0);
+        Http::assertNothingSent();
     }
 
     public function test_missing_webhook_secret_never_grants(): void

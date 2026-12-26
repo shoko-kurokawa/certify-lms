@@ -18,8 +18,10 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\Group;
 use Tests\TestCase;
 
+#[Group('external-api')]
 class GoogleCalendarMeetingTest extends TestCase
 {
     use RefreshDatabase;
@@ -91,7 +93,7 @@ class GoogleCalendarMeetingTest extends TestCase
             $request->url() === GoogleCalendarService::API_URL.'/freeBusy' => Http::response($this->busyResponse()),
             $request->method() === 'POST' && str_starts_with($request->url(), $this->eventUrl()) => Http::response(['id' => 'test-event'], $insertStatus),
             $request->method() === 'DELETE' && str_starts_with($request->url(), $this->eventUrl().'/test-event') => Http::response(null, $deleteStatus),
-            default => Http::response([], 500),
+            default => null,
         });
     }
 

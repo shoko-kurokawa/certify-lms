@@ -36,6 +36,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Mockery\MockInterface;
+use PHPUnit\Framework\Attributes\Group;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -171,6 +172,7 @@ class MeetingActionsTest extends TestCase
         ], $result['slots']);
     }
 
+    #[Group('external-api')]
     public function test_store_and_cancel_keep_quota_changes_atomic_and_call_calendar_after_transaction(): void
     {
         [$student, $coach, $enrollment, $slot] = $this->context();
