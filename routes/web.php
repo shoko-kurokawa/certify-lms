@@ -167,6 +167,14 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->group(function () {
     Route::post('users/{user}/resend-invitation', [InvitationController::class, 'resend'])->name('admin.invitations.resend');
     Route::delete('invitations/{invitation}', [InvitationController::class, 'destroy'])->name('admin.invitations.destroy');
 
+    // お知らせ配信（配信後の編集・取消・再配信ルートは提供しない）
+    Route::prefix('announcements')->name('admin.announcements.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\AnnouncementController::class, 'index'])->name('index');
+        Route::get('create', [\App\Http\Controllers\AnnouncementController::class, 'create'])->name('create');
+        Route::post('/', [\App\Http\Controllers\AnnouncementController::class, 'store'])->name('store');
+        Route::get('{announcement}', [\App\Http\Controllers\AnnouncementController::class, 'show'])->name('show');
+    });
+
     // 面談パック管理 (admin のみ)
     Route::prefix('meeting-packs')->name('admin.meeting-packs.')->group(function () {
         Route::get('/', [MeetingPackController::class, 'index'])->name('index');
@@ -541,6 +549,7 @@ Route::middleware(['auth', 'role:admin'])
 Route::middleware('auth')->prefix('notifications')->name('notifications.')->group(function () {
     Route::get('/', [\App\Http\Controllers\NotificationController::class, 'index'])->name('index');
     Route::post('read-all', [\App\Http\Controllers\NotificationController::class, 'markAllAsRead'])->name('markAllAsRead');
+    Route::get('{notification}', [\App\Http\Controllers\NotificationController::class, 'show'])->name('show');
     Route::post('{notification}/read', [\App\Http\Controllers\NotificationController::class, 'markAsRead'])->name('markAsRead');
 });
 

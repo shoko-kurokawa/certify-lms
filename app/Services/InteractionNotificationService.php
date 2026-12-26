@@ -86,28 +86,40 @@ final class InteractionNotificationService
         }
     }
 
-    private function deliver(User $recipient, NotificationType $type, string $targetId): void
-    {
+    /** @return array{database: bool, mail: bool} */
+    public function deliver(
+        User $recipient,
+        NotificationType $type,
+        string $targetId,
+        ?string $title = null,
+        ?string $body = null,
+    ): array {
         try {
-            $recipient->notifyNow(new InteractionNotification($type, $targetId));
+            $recipient->notifyNow(new InteractionNotification($type, $targetId, $title, $body));
         } catch (Throwable $e) {
             Log::warning('アプリ内通知の保存に失敗しました。', [
                 'notification_type' => $type->value,
                 'user_id' => $recipient->id,
+                'target_id' => $targetId,
                 'exception' => $e::class,
             ]);
 
-            return;
+            return ['database' => false, 'mail' => false];
         }
 
         try {
-            Mail::to($recipient->email)->send(new InteractionNotificationMail($type));
+            Mail::to($recipient->email)->send(new InteractionNotificationMail($type, $title, $body));
         } catch (Throwable $e) {
             Log::warning('通知メールの送信に失敗しました。', [
                 'notification_type' => $type->value,
                 'user_id' => $recipient->id,
+                'target_id' => $targetId,
                 'exception' => $e::class,
             ]);
+
+            return ['database' => true, 'mail' => false];
         }
+
+        return ['database' => true, 'mail' => true];
     }
 }
