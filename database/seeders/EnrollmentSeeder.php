@@ -10,6 +10,7 @@ use App\Enums\TermType;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Models\Certificate;
+use App\UseCases\Certificate\IssueAction;
 use App\Models\Certification;
 use App\Models\Enrollment;
 use App\Models\EnrollmentStatusLog;
@@ -250,10 +251,6 @@ final class EnrollmentSeeder extends Seeder
             return;
         }
 
-        $certificate = Certificate::factory()
-            ->forEnrollment($enrollment)
-            ->create([
-                'issued_at' => $passedAt ?? now(),
-            ]);
+        app(IssueAction::class)($enrollment, $passedAt ?? now());
     }
 }
