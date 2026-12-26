@@ -19,7 +19,7 @@ function initForm() {
     const scroller = document.querySelector('[data-message-scroller]');
     const titleEl = document.querySelector('[data-conversation-title]');
 
-    if (!list) return;
+    if (!list || textarea.disabled) return;
 
     const viewerName = document.querySelector('meta[name="auth-user-name"]')?.content
         ?? document.querySelector('.tb-user .nm')?.textContent?.trim()
@@ -61,6 +61,7 @@ function initForm() {
 
     // 送信〜AI 応答の間に表示する「考え中」インジケータの参照
     let currentTyping = null;
+    let lastQuestion = '';
     function clearTyping() {
         if (currentTyping) {
             currentTyping.remove();
@@ -88,10 +89,19 @@ function initForm() {
         onAssistantMessage: (msg) => {
             clearTyping();
             renderFullScreenMessage(list, msg, { viewerName });
+            if (msg.status === 'error' && !textarea.value.trim()) {
+                textarea.value = lastQuestion;
+                autoResize();
+            }
         },
         onTitleUpdated: ({ title }) => {
             if (! title) return;
             if (titleEl) titleEl.textContent = title;
+            document.querySelectorAll('[data-history-title]').forEach((el) => {
+                if (el.dataset.historyTitle === form.dataset.conversationId) el.textContent = title;
+            });
+            const titleInput = document.querySelector('#rename-ai-chat-form [name="title"]');
+            if (titleInput) titleInput.value = title;
             const parts = document.title.split(' | ');
             document.title = parts.length > 1 ? `${title} | ${parts[parts.length - 1]}` : title;
         },
@@ -111,15 +121,17 @@ function initForm() {
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
         const content = textarea.value.trim();
-        if (!content) return;
+        if (!content || submit.disabled) return;
 
         submit.disabled = true;
+        lastQuestion = content;
         textarea.value = '';
         textarea.style.height = '';
         autoResize();
 
         // 送信直後に自分の発言を楽観表示 + AI「考え中」インジケータを出す(応答待ちの無反応を防ぐ)
-        renderFullScreenMessage(list, {
+        document.querySelector('[data-empty-chat]')?.remove();
+        const optimistic = renderFullScreenMessage(list, {
             id: 'tmp-user-' + Date.now(),
             role: 'user',
             content,
@@ -130,7 +142,17 @@ function initForm() {
         scrollToBottom();
 
         try {
-            await client.sendSync(content);
+            const accepted = await client.sendSync(content);
+            if (!accepted) {
+                optimistic?.remove();
+                textarea.value = content;
+                autoResize();
+            }
+        } catch (err) {
+            optimistic?.remove();
+            textarea.value = content;
+            autoResize();
+            client.onError({ type: 'http' });
         } finally {
             submit.disabled = false;
             clearTyping();
@@ -143,6 +165,8 @@ function initForm() {
 
 function describeError(err) {
     if (err.type === 'rate-limit') return '本日の利用上限に達しました。明日 0:00 以降に再度ご利用ください。';
+    if (err.status === 403) return 'この会話に追加質問する権限がありません。';
+    if (err.status === 409) return '応答中です。少し待ってから再送してください。';
     if (err.type === 'validation') return '入力内容を確認してください (1-2000 文字)。';
     if (err.type === 'llm') {
         const upstream = err.upstreamStatus;

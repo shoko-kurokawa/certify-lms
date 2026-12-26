@@ -65,9 +65,12 @@
 
         // 資格コンテキスト: pageMeta 指定があれば優先 (教材画面の Controller が明示)、
         // なければ default_enrollment (learning / passed のみ) にフォールバック
-        $aiChatDefaultEnrollment = $aiChatUser?->defaultEnrollment;
+        $aiChatDefaultEnrollment = $aiChatVisible ? $aiChatUser?->defaultEnrollment : null;
         $aiChatCertName = $aiChatPageMeta['certification_name'] ?? (
-            $aiChatDefaultEnrollment !== null && in_array($aiChatDefaultEnrollment->status, [
+            $aiChatDefaultEnrollment !== null
+                && $aiChatDefaultEnrollment->user_id === $aiChatUser->id
+                && $aiChatDefaultEnrollment->certification?->status === \App\Enums\CertificationStatus::Published
+                && in_array($aiChatDefaultEnrollment->status, [
                 \App\Enums\EnrollmentStatus::Learning,
                 \App\Enums\EnrollmentStatus::Passed,
             ], true)

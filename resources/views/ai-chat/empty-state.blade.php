@@ -18,6 +18,9 @@
         <p class="text-sm text-ink-500 mt-1">教材で詰まった時の補助線。AI の回答は参考情報です。</p>
     </div>
 
+    @if (blank(config('ai-chat.gemini.api_key')))
+        <p class="mt-4 text-sm text-danger-700" role="status">AI 相談は現在利用できません（API キーが未設定です）。</p>
+    @endif
     <div class="mt-6">
         <x-card padding="lg">
             <x-empty-state

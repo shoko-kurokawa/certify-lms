@@ -7,8 +7,8 @@
     /** @var \App\Models\AiChatConversation $conversation */
     $sectionTitle = $conversation->section?->title;
 
-    // 会話に紐づく受講中資格があればそれを、無ければユーザーの既定の受講資格をフォールバック表示する
-    $enrollment = $conversation->enrollment ?? auth()->user()?->defaultEnrollment;
+    // 現在の閲覧権限で取得された会話の文脈のみ表示する。
+    $enrollment = $conversation->enrollment;
     $certName = $enrollment !== null
         && in_array($enrollment->status, [
             \App\Enums\EnrollmentStatus::Learning,

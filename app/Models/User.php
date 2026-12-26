@@ -97,6 +97,11 @@ class User extends Authenticatable
         return $this->hasMany(Invitation::class, 'invited_by_user_id');
     }
 
+    public function aiChatConversations(): HasMany
+    {
+        return $this->hasMany(AiChatConversation::class);
+    }
+
     /**
      * @return HasMany<Enrollment, $this>
      */

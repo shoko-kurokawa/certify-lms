@@ -598,3 +598,16 @@ Route::middleware(['auth', 'role:coach,admin'])->group(function () {
         Route::delete('{note}', [\App\Http\Controllers\EnrollmentNoteController::class, 'destroy'])->name('destroy');
     });
 });
+
+// ============================================================
+// AI 相談 — 機能 ON かつ受講中の受講生、会話は本人のみ
+// ============================================================
+Route::middleware(['auth', \App\Http\Middleware\EnsureAiChatAvailable::class])
+    ->prefix('ai-chat')->name('ai-chat.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\AiChatController::class, 'index'])->name('index');
+        Route::post('conversations', [\App\Http\Controllers\AiChatController::class, 'store'])->name('conversations.store');
+        Route::get('conversations/{conversation}', [\App\Http\Controllers\AiChatController::class, 'show'])->name('conversations.show');
+        Route::patch('conversations/{conversation}', [\App\Http\Controllers\AiChatController::class, 'update'])->name('conversations.update');
+        Route::delete('conversations/{conversation}', [\App\Http\Controllers\AiChatController::class, 'destroy'])->name('conversations.destroy');
+        Route::post('conversations/{conversation}/messages', [\App\Http\Controllers\AiChatController::class, 'storeMessage'])->name('conversations.messages.store');
+    });

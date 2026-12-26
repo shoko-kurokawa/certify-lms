@@ -1,5 +1,5 @@
 {{-- AI 相談「新しい会話」を起こすモーダル。data-modal-trigger="new-ai-chat-modal" で開く。 --}}
-<x-modal id="new-ai-chat-modal" title="新しい相談を始める" size="md">
+<x-modal id="new-ai-chat-modal" title="新しい相談を始める" size="md" :auto-open="$errors->has('message')">
     <x-slot:body>
         <form novalidate method="POST" action="{{ route('ai-chat.conversations.store') }}" id="new-ai-chat-form" class="space-y-4">
             @csrf
@@ -9,6 +9,7 @@
 
             <x-form.textarea
                 name="message"
+                :value="old('message')"
                 label="最初の質問 (任意、後から送信可)"
                 :rows="3"
                 :maxlength="2000"
