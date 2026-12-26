@@ -27,7 +27,7 @@
                 data-notification-popover-tab="unread"
                 class="px-3 py-1 text-xs font-semibold rounded text-ink-700 hover:text-ink-900 transition-colors aria-selected:bg-white aria-selected:text-primary-700 aria-selected:shadow-sm"
                 aria-selected="false"
-            >未読 <span data-notification-popover-unread-count class="ml-1 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[10px] font-bold rounded-full bg-primary-50 text-primary-700">0</span></button>
+            >未読 <span data-notification-popover-unread-count class="ml-1 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[10px] font-bold rounded-full bg-primary-50 text-primary-700">{{ $notificationBadge > 99 ? '99+' : $notificationBadge }}</span></button>
         </div>
         <button
             type="button"
@@ -35,6 +35,8 @@
             class="text-xs font-semibold text-primary-700 hover:text-primary-800 hover:underline transition-colors"
         >全件既読</button>
     </div>
+
+    <div data-notification-popover-error role="alert" class="hidden px-4 py-3 text-xs text-red-700 bg-red-50"></div>
 
     {{-- ボディ: 通知行リスト (内部スクロール) --}}
     <div
@@ -72,7 +74,7 @@
             <a
                 href="#"
                 data-notification-popover-row
-                class="flex items-start gap-3 px-4 py-3 hover:bg-ink-50 transition-colors aria-[data-unread=true]:bg-primary-50/30"
+                class="flex items-start gap-3 px-4 py-3 hover:bg-ink-50 transition-colors data-[unread=true]:bg-primary-50/30"
             >
                 <span data-notification-popover-row-dot class="mt-2 inline-block w-2 h-2 rounded-full bg-primary-600 shrink-0"></span>
                 <div class="min-w-0 flex-1">

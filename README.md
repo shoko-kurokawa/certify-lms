@@ -279,3 +279,17 @@ sail artisan test tests/Feature/Http/Certificate/CertificateDownloadTest.php
 デモ Seeder は local/testing 限定で、既存の固定受講生 student@certify-lms.test に「修了証PDFデモ（コーチ太郎）」「修了証PDFデモ（コーチ花子）」の PDF 付き修了証を作成する。卒業生がいる場合は卒業生用も追加する。新規受領用の「修了証PDFデモ（受領確認）」は公開模試合格済みの学習中受講登録として用意する。表示された URL から受領操作とダウンロードを確認する。再実行しても既発行 PDF は再生成せず、過去の修了証レコードには触れない。
 
 コーチ太郎は太郎の担当資格、コーチ花子は花子の担当資格の PDF が取得できる。相互の担当外 URL は 403。管理者は両方取得できる。受講生本人で実際に PDF を開き、氏名・資格名・発行日の日本語表記と A4 横向きを確認する。
+
+### 通知ポップオーバー（S-A-05）
+
+既存の Web セッションでログイン済みの受講生（卒業済みを含む）とコーチが、ヘッダのベルから通知を閲覧・既読化できる。
+API は `auth:sanctum` と stateful な Web セッションで保護し、管理者・招待中・退会済みには提供しない。通知一覧（`/notifications`）と配信処理は従来どおり。
+
+- `GET /api/v1/notifications?tab=all|unread`：本人の作成日時降順の最新20件、未読全件数（`unread_count`）。
+- `POST /api/v1/notifications/{notification}/read`：本人の通知を既読化し、未読件数と現在の権限で決定した遷移先を返す。
+- `POST /api/v1/notifications/read-all?tab=all|unread`：本人の全未読を既読化し、更新後の一覧と件数を返す。
+- 既読化の前に `GET /sanctum/csrf-cookie` を実行し、`XSRF-TOKEN` Cookie を URL デコードして `X-XSRF-TOKEN` ヘッダで送る。API トークンは使用しない。
+- API クライアントは `Accept: application/json` と同一オリジンの Cookie、Origin または Referer を用いる。認証失敗は401、担当外・他人宛の通知は403、存在しない通知は404、CSRF不一致は419。stateful な POST では CSRF 検証が認証より先になる場合がある。
+- 同一オリジンの `http://localhost:8000` では追加設定不要。将来別オリジン（同一サイトのサブドメイン等）から Cookie 認証を使う際は、`SANCTUM_STATEFUL_DOMAINS`（ホスト:ポート）、`CORS_ALLOWED_ORIGINS`（スキーム込みの許可オリジン）、必要に応じて `SESSION_DOMAIN` と HTTPS 用の Cookie 設定を明示する。現在の JS は同一オリジン専用。
+
+開発時の確認：`sail artisan test tests/Feature/Http/Notification/NotificationApiTest.php` と `sail node --test tests/JavaScript/notification-client.test.js`。

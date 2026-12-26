@@ -60,6 +60,11 @@ class Handler extends ExceptionHandler
         // ブラウザ HTML 経由のドメイン例外を Flash error redirect に変換する。
         // JSON 経由は何も返さない(null を返してデフォルト挙動 = status code + JSON body)。
         $this->renderable(function (HttpException $e, Request $request) {
+            // Stateful CSRF middleware が ForceJsonResponse より先に失敗しても通知 API は JSON を返す。
+            if ($e->getStatusCode() === 419 && $request->is('api/v1/notifications', 'api/v1/notifications/*')) {
+                return $this->apiJsonError('CSRF トークンが一致しません。', 'CSRF_TOKEN_MISMATCH', 419);
+            }
+
             if ($request->expectsJson()) {
                 return null;
             }

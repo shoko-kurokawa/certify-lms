@@ -11,10 +11,20 @@ use App\Models\ChatRoom;
 use App\Models\Meeting;
 use App\Models\QaThread;
 use App\Models\User;
+use Illuminate\Notifications\DatabaseNotification;
 
 /** 保存時の権限に依存せず、通知クリック時点で遷移先の閲覧権限を確認する。 */
 final class NotificationDestinationService
 {
+    public function resolveNotification(User $user, DatabaseNotification $notification): ?string
+    {
+        if (($notification->data['notification_type'] ?? null) === NotificationType::AdminAnnouncement->value) {
+            return route('notifications.show', $notification);
+        }
+
+        return $this->resolve($user, $notification->data);
+    }
+
     public function resolve(User $user, array $data): ?string
     {
         if ($user->status !== UserStatus::InProgress
