@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -256,6 +257,12 @@ class User extends Authenticatable
     public function coachAvailabilities(): HasMany
     {
         return $this->hasMany(CoachAvailability::class, 'coach_id');
+    }
+
+    /** コーチ本人の任意 Google カレンダー連携。 */
+    public function googleCredential(): HasOne
+    {
+        return $this->hasOne(GoogleCalendarCredential::class, 'user_id');
     }
 
     /**

@@ -87,7 +87,7 @@
                 @if ($credential)
                     <x-badge variant="success" size="sm">
                         <x-icon name="check-circle" class="w-3.5 h-3.5" />
-                        連携中
+                        {{ $credential->is_demo ? '連携中（デモ）' : ($credential->requires_reconnect ? '再連携が必要' : '連携中') }}
                     </x-badge>
                 @else
                     <x-badge variant="gray" size="sm">未連携</x-badge>
@@ -114,6 +114,14 @@
                     既存の予約は LMS 内には残り、Google 側のイベントは削除されません。
                 </p>
 
+                @if ($credential->is_demo)
+                    <p class="text-xs text-ink-500">デモ連携です。実際の Google カレンダーには通信しません。</p>
+                @endif
+                @if ($credential->requires_reconnect || $credential->is_demo)
+                    <x-link-button href="{{ route('settings.google-calendar.redirect') }}" variant="primary" size="sm">
+                        Googleカレンダーと再連携する
+                    </x-link-button>
+                @endif
                 <form novalidate method="POST" action="{{ route('settings.google-calendar.destroy') }}">
                     @csrf
                     @method('DELETE')
