@@ -12,6 +12,7 @@ use App\Models\MockExam;
 use App\Models\MockExamSession;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 /**
@@ -285,6 +286,7 @@ class EnrollmentControllerTest extends TestCase
 
     public function test_receive_certificate_succeeds_when_eligible(): void
     {
+        Storage::fake('private');
         $student = User::factory()->student()->inProgress()->create();
         $certification = Certification::factory()->published()->create();
         $enrollment = Enrollment::factory()->for($student)->for($certification)->learning()->create();
@@ -296,6 +298,7 @@ class EnrollmentControllerTest extends TestCase
         $response->assertRedirect(route('enrollments.show', $enrollment));
         $this->assertSame(EnrollmentStatus::Passed, $enrollment->fresh()->status);
         $this->assertDatabaseHas('certificates', ['enrollment_id' => $enrollment->id]);
+        Storage::disk('private')->assertExists($enrollment->fresh()->certificate->pdf_path);
     }
 
     public function test_receive_certificate_returns_409_when_not_eligible(): void

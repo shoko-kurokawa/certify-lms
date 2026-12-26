@@ -13,6 +13,7 @@ use App\Services\CompletionEligibilityService;
 use App\Services\EnrollmentStatusChangeService;
 use App\UseCases\Certificate\IssueAction as IssueCertificateAction;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 /**
  * 受講生本人による「修了証を受け取る」自己発火 Action。
@@ -42,31 +43,44 @@ final class ReceiveCertificateAction
      */
     public function __invoke(Enrollment $enrollment): Certificate
     {
-        if ($enrollment->status !== EnrollmentStatus::Learning) {
-            throw new EnrollmentNotLearningException;
+        $certificate = null;
+
+        try {
+            return DB::transaction(function () use ($enrollment, &$certificate) {
+                // 同時受領を直列化し、既存の修了判定と状態遷移を同じトランザクションで行う。
+                $locked = Enrollment::query()->whereKey($enrollment->id)->lockForUpdate()->firstOrFail();
+                if ($locked->status !== EnrollmentStatus::Learning) {
+                    throw new EnrollmentNotLearningException;
+                }
+
+                if (! $this->eligibility->isEligible($locked)) {
+                    throw new CompletionNotEligibleException;
+                }
+
+                $locked->update([
+                    'status' => EnrollmentStatus::Passed->value,
+                    'passed_at' => now(),
+                ]);
+
+                $this->statusChanger->recordStatusChange(
+                    $locked,
+                    fromStatus: EnrollmentStatus::Learning,
+                    toStatus: EnrollmentStatus::Passed,
+                    changedBy: $locked->user,
+                    reason: '受講生による修了証受領',
+                );
+
+                $certificate = ($this->issueCertificate)($locked->refresh());
+
+                return $certificate;
+            });
+        } catch (Throwable $e) {
+            // IssueAction 成功後に外側の DB コミットが失敗した場合も PDF を残さない。
+            if ($certificate !== null) {
+                IssueCertificateAction::discardFile($certificate->pdf_path);
+            }
+
+            throw $e;
         }
-
-        if (! $this->eligibility->isEligible($enrollment)) {
-            throw new CompletionNotEligibleException;
-        }
-
-        return DB::transaction(function () use ($enrollment) {
-            $enrollment->update([
-                'status' => EnrollmentStatus::Passed->value,
-                'passed_at' => now(),
-            ]);
-
-            $this->statusChanger->recordStatusChange(
-                $enrollment,
-                fromStatus: EnrollmentStatus::Learning,
-                toStatus: EnrollmentStatus::Passed,
-                changedBy: $enrollment->user,
-                reason: '受講生による修了証受領',
-            );
-
-            $certificate = ($this->issueCertificate)($enrollment->refresh());
-
-            return $certificate;
-        });
     }
 }

@@ -245,3 +245,37 @@ Checkout と Webhook の両方の設定がなければ新規購入は開始し�
 - 非同期決済が未払いなら保留、失敗・期限切れは付与しない。完了した購入は後続通知で取り消さない。購入を始めた後の卒業・退会でも、確定済みの支払いは台帳に記録する。
 - 0 円は `checkout.session.completed` の `no_payment_required` と金額 0 の合致を確認する。
 - 通信障害で Checkout の成否が不明な場合は保留を保持する。未解決の保留や失敗通知は Stripe Dashboard とログを照合し、再送を確認する。自動照合バッチ・返金処理はスコープ外。
+
+## 修了証 PDF（S-A-04）
+
+- 既存の `mpdf/mpdf`（composer.lock 固定）と提供済み `resources/views/certificates/pdf.blade.php` を使用する。A4 横向き・日本語 Unicode フォント埋め込みの PDF を発行する。
+- PDF は `storage/app/private/certificates/` に格納する。公開ディスクや `public/storage` には置かない。mPDF の専用一時領域は `storage/app/mpdf-certificates/`。
+- 受講生本人（受講中・卒業）、現役の担当コーチ、管理者だけが `GET /certificates/{certificate}/download` から添付ファイル形式で取得できる。ファイル名は `certificate-{修了証ID}.pdf`。
+- 発行済み PDF は氏名・資格名変更後も再生成しない。実体のない既存修了証は 404 とし、自動再発行や一括生成はしない。
+- PDF の生成・保存に失敗した場合は DB トランザクションをロールバックし、今回の不完全なファイルを削除する。既存の模試の合格実績は変更しない。プロセス強制終了やファイルシステム自体の異常が発生した場合は DB とファイルの照合、ログ確認が必要となる。
+
+### フォント
+
+既定では mPDF 同梱の CJK フォント Sun-ExtA を使用する。PDF にフォントを埋め込むため、閲覧端末に専用フォントパックを導入する必要はない。日本語固有の字形を優先する場合は、任意で IPA ゴシックなどの Unicode TrueType (.ttf) をコンテナ内に用意して `.env` の `CERTIFICATE_FONT_PATH` を設定する。
+
+例（Ubuntu ベースの Sail コンテナ、任意）：
+
+```bash
+docker compose exec -u root laravel.test bash -lc 'apt-get update && apt-get install -y --no-install-recommends fonts-ipafont-gothic'
+docker compose exec laravel.test find /usr/share/fonts -name ipag.ttf
+```
+
+表示されたコンテナ内のパスを `CERTIFICATE_FONT_PATH` に指定し、`sail artisan config:clear` を実行する。フォントを追加したコンテナを再作成した場合は再導入する。環境変数が空なら同梱フォントで動作する。既発行 PDF への変更はない。
+
+### ローカルのデモと自動テスト
+
+```bash
+sail artisan db:seed --class=CertificatePdfDemoSeeder
+sail artisan test tests/Feature/UseCases/Certificate/IssueActionTest.php
+sail artisan test tests/Feature/UseCases/Enrollment/ReceiveCertificateActionTest.php
+sail artisan test tests/Feature/Http/Certificate/CertificateDownloadTest.php
+```
+
+デモ Seeder は local/testing 限定で、既存の固定受講生 student@certify-lms.test に「修了証PDFデモ（コーチ太郎）」「修了証PDFデモ（コーチ花子）」の PDF 付き修了証を作成する。卒業生がいる場合は卒業生用も追加する。新規受領用の「修了証PDFデモ（受領確認）」は公開模試合格済みの学習中受講登録として用意する。表示された URL から受領操作とダウンロードを確認する。再実行しても既発行 PDF は再生成せず、過去の修了証レコードには触れない。
+
+コーチ太郎は太郎の担当資格、コーチ花子は花子の担当資格の PDF が取得できる。相互の担当外 URL は 403。管理者は両方取得できる。受講生本人で実際に PDF を開き、氏名・資格名・発行日の日本語表記と A4 横向きを確認する。
