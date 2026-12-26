@@ -18,11 +18,18 @@
         <div>
             <h1 class="text-2xl font-bold text-ink-900">追加面談の購入</h1>
             <p class="text-sm text-ink-500 mt-1">
-                希望のパックを選んで決済画面へ進んでください。決済完了で残面談回数が即時加算されます。
+                希望のパックを選んで決済画面へ進んでください。決済の確定通知を受信すると残面談回数が加算されます。
             </p>
         </div>
         <a href="{{ route('meeting-quota.history') }}" class="text-sm text-primary-700 hover:underline shrink-0 whitespace-nowrap">面談回数履歴 &rarr;</a>
     </div>
+
+    @if (! $stripeConfigured)
+        <p class="mt-4 text-sm text-danger-700">決済サービスが未設定のため、現在は購入できません。</p>
+    @endif
+    @error('meeting_pack_id')
+        <p class="mt-4 text-sm text-danger-700">{{ $message }}</p>
+    @enderror
 
     @if ($plans->isEmpty())
         <x-card class="mt-6" padding="none">

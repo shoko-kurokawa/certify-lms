@@ -27,6 +27,7 @@ class DatabaseSeeder extends Seeder
             EnrollmentGoalSeeder::class,
             EnrollmentNoteSeeder::class,
             MentoringSeeder::class,
+            PaymentDemoSeeder::class,
             GoogleCalendarCredentialSeeder::class,
             ContentSeeder::class,
             AiChatDemoSeeder::class,

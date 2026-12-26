@@ -511,7 +511,12 @@ Route::middleware(['auth', 'role:coach'])->prefix('settings/google-calendar')->n
 Route::middleware(['auth', 'role:student', 'active-learning'])->prefix('meeting-quota')->name('meeting-quota.')->group(function () {
     // 面談回数履歴
     Route::get('history', [MeetingQuotaHistoryController::class, 'index'])->name('history');
+    Route::get('checkout', [\App\Http\Controllers\MeetingQuotaCheckoutController::class, 'select'])->name('checkout.select');
+    Route::post('checkout', [\App\Http\Controllers\MeetingQuotaCheckoutController::class, 'create'])->middleware('throttle:10,1')->name('checkout.create');
+    Route::get('success', [\App\Http\Controllers\MeetingQuotaCheckoutController::class, 'success'])->name('success');
 });
+
+Route::post('webhooks/stripe', \App\Http\Controllers\StripeWebhookController::class)->name('webhooks.stripe');
 
 // ============================================================
 // 開発専用: 共通コンポーネントショーケース(APP_ENV=local のみ表示)

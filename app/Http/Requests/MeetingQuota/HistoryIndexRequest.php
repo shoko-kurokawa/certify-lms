@@ -25,6 +25,7 @@ class HistoryIndexRequest extends FormRequest
         return [
             'type' => ['nullable', Rule::enum(MeetingQuotaTransactionType::class)],
             'page' => ['nullable', 'integer', 'min:1'],
+            'payments_page' => ['nullable', 'integer', 'min:1'],
         ];
     }
 }
