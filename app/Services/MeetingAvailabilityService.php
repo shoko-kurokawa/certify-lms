@@ -23,7 +23,7 @@ final class MeetingAvailabilityService
     /**
      * 指定 Certification の担当コーチ集合について、指定日 1 日分の 60 分単位空きスロットを返す。
      *
-     * 1 リクエストあたり availability 1 クエリ + meetings 1 クエリ で完結させる。
+     * Google 連携済みコーチの busy 区間を 1 日に 1 回ずつ取得する。
      *
      * @return Collection<int, array{slot_start: Carbon, slot_end: Carbon, available_coach_count: int}>
      */
@@ -33,7 +33,7 @@ final class MeetingAvailabilityService
         $dayEnd = $date->copy()->endOfDay();
         $dayOfWeek = $date->dayOfWeek;
 
-        $coaches = $certification->coaches()->get();
+        $coaches = $certification->coaches()->with('googleCredential')->get();
         if ($coaches->isEmpty()) {
             return collect();
         }
@@ -60,6 +60,15 @@ final class MeetingAvailabilityService
             ->groupBy('coach_id')
             ->map(fn ($rows) => $rows->map(fn (Meeting $m) => $m->scheduled_at->format('H:i'))->all());
 
+        // 設定枠だけの検証時には外部通信しない。空き枠取得時は各コーチにつき 1 日をまとめて照会。
+        $calendar = app(GoogleCalendarService::class);
+        $busyByCoach = [];
+        if (! $ignoreReservations) {
+            foreach ($coaches->whereIn('id', $availabilities->pluck('coach_id')->unique()) as $coach) {
+                $busyByCoach[$coach->id] = $calendar->busyPeriods($coach, $dayStart, $dayStart->copy()->addDay());
+            }
+        }
+
         /** @var array<string, int> $slotCounts スロット開始時刻(H:i) → available coach 数 */
         $slotCounts = [];
 
@@ -72,7 +81,8 @@ final class MeetingAvailabilityService
                 $coachId = $availability->coach_id;
                 $booked = $bookedByCoach[$coachId] ?? [];
 
-                if (! in_array($slotKey, $booked, true)) {
+                if (! in_array($slotKey, $booked, true)
+                    && ! $calendar->overlaps($busyByCoach[$coachId] ?? [], $slot, $slot->copy()->addHour())) {
                     $slotCounts[$slotKey] = ($slotCounts[$slotKey] ?? 0) + 1;
                 }
 

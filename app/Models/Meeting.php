@@ -40,6 +40,8 @@ class Meeting extends Model
         'meeting_url_snapshot',
         'completed_at',
         'meeting_quota_transaction_id',
+        'google_calendar_id',
+        'google_event_id',
     ];
 
     protected $casts = [

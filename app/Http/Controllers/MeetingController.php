@@ -189,6 +189,10 @@ class MeetingController extends Controller
             $availabilityService->validateSlot($enrollment->certification, $scheduledAt);
 
             $candidates = $this->findAvailableCoaches($enrollment->certification, $scheduledAt);
+            // 表示後に Google 側へ予定が追加された場合も、確定前に再確認する。
+            $candidates = app(\App\Services\GoogleCalendarService::class)->availableCoaches(
+                $candidates->loadMissing('googleCredential'), $scheduledAt,
+            );
             if ($candidates->isEmpty()) {
                 throw new MeetingNoAvailableCoachException;
             }
@@ -217,6 +221,7 @@ class MeetingController extends Controller
         });
 
         app(\App\Services\InteractionNotificationService::class)->meetingReserved($meeting);
+        app(\App\Services\GoogleCalendarService::class)->meetingReserved($meeting);
 
         return redirect()
             ->route('meetings.show', $meeting)
@@ -255,6 +260,7 @@ class MeetingController extends Controller
         });
 
         app(\App\Services\InteractionNotificationService::class)->meetingCanceled($meeting, $actor);
+        app(\App\Services\GoogleCalendarService::class)->meetingCanceled($meeting);
 
         return redirect()
             ->route('meetings.show', $meeting)

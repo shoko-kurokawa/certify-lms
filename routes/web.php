@@ -498,6 +498,13 @@ Route::middleware(['auth', 'role:coach'])
         Route::delete('{availability}', [SettingsAvailabilityController::class, 'destroy'])->name('destroy');
     });
 
+// Google カレンダー連携はコーチ本人のみ。設定画面へ固定で戻す。
+Route::middleware(['auth', 'role:coach'])->prefix('settings/google-calendar')->name('settings.google-calendar.')->group(function () {
+    Route::get('connect', [\App\Http\Controllers\Settings\GoogleCalendarController::class, 'redirect'])->name('redirect');
+    Route::get('callback', [\App\Http\Controllers\Settings\GoogleCalendarController::class, 'callback'])->name('callback');
+    Route::delete('/', [\App\Http\Controllers\Settings\GoogleCalendarController::class, 'destroy'])->name('destroy');
+});
+
 // ============================================================
 // 受講生専用ルート(受講中=in_progress のみ通過)
 // ============================================================

@@ -28,6 +28,7 @@ class AvailabilityController extends Controller
     public function index(Request $request, IndexAction $action): View
     {
         $user = $request->user();
+        $user->load('googleCredential');
 
         return view('settings.availability', [
             'user' => $user,

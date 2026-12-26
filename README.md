@@ -143,3 +143,33 @@ sail bin pint --test     # 整形漏れの確認（CI 相当のチェック）
 - `PUSHER_*` — チャットのリアルタイム配信に使用します。有効にする場合は Pusher のキーを取得して設定し、`BROADCAST_DRIVER=pusher` に変更してください。未設定（既定の `BROADCAST_DRIVER=log`）でもメッセージの送受信自体は動作し、相手画面へのリアルタイム反映のみ行われません
 
 新しい環境変数やセットアップ手順を追加した場合は、`.env.example` と本 README に追記し、チームの誰でも環境を再現できる状態を保ってください。
+
+## Google Calendar 連携（S-A-01、任意）
+
+### 実アカウントでの設定（開発用・テスト環境のみ）
+
+1. [Google Cloud Console](https://console.cloud.google.com/) で開発用プロジェクトを作成し、Google Calendar API を有効化する。
+2. Google Auth Platform の OAuth 同意画面（Branding / Audience）を設定し、外部・Testing の場合は接続する自分の Google アカウントをテストユーザーに追加する。
+3. OAuth クライアントを Web アプリケーションとして作成し、承認済みリダイレクト URI に `http://localhost:8000/settings/google-calendar/callback` を登録する。実際の APP_URL が異なる場合は両方で一致させる。
+4. **.env のみに** 次の値を設定する。CLIENT_SECRET や token は Git に含めない。
+
+```dotenv
+GOOGLE_CALENDAR_CLIENT_ID=
+GOOGLE_CALENDAR_CLIENT_SECRET=
+GOOGLE_CALENDAR_REDIRECT_URI=http://localhost:8000/settings/google-calendar/callback
+```
+
+5. `sail artisan config:clear` を実行し、コーチでログイン → 設定 → 面談設定 → Google カレンダーと連携する。必要な権限（空き時間照会、所有カレンダーの予定編集、カレンダー情報取得）を許可する。
+
+認証情報は Laravel の encrypted cast で暗号化し、モデルのシリアライズから除外する。本番では APP_KEY と OAuth シークレットの厳格な管理、鍵のローテーションおよび暗号化・アクセス制御を含めた運用を推奨する。Testing の OAuth アプリでは refresh token が期限切れになることがあるため、その場合は再連携する。
+
+Google API 未設定・通信失敗時も LMS の面談機能は使用可能。未連携コーチは従来通り。連携解除は LMS 内の認証情報を削除し、Google の既存イベントを残す。Google 側のアプリ許可の取り消しは Google アカウント設定から行える。登録済みのイベント識別子は保持し、別のカレンダーに再連携しても旧予定には触れない。既存面談の遡及同期は行わない。
+
+### デモ・モック確認
+
+`sail artisan db:seed --class=GoogleCalendarCredentialSeeder` で coach2@certify-lms.test に明示的なデモ連携レコードを追加する（既存の連携は上書きしない、local/testing のみ）。coach@certify-lms.test は未連携のまま。デモ連携は認証情報を持たず Google API とは通信しない。外部 API の振る舞いは HTTP モックテストで確認する。
+
+```bash
+sail artisan test tests/Feature/Http/Settings/GoogleCalendarTest.php
+sail artisan test tests/Feature/Http/Meeting/GoogleCalendarMeetingTest.php
+```
