@@ -6,6 +6,12 @@
 @php
     $user = auth()->user();
     $notificationBadge = $notificationBadge ?? 0;
+    $notificationPopoverEnabled = Route::has('api.notifications.index')
+        && (
+            ($user?->role === \App\Enums\UserRole::Student
+                && in_array($user->status, [\App\Enums\UserStatus::InProgress, \App\Enums\UserStatus::Graduated], true))
+            || ($user?->role === \App\Enums\UserRole::Coach && $user->status === \App\Enums\UserStatus::InProgress)
+        );
     // 教材検索は受講生のみが対象（管理者・コーチ向けの横断検索エンドポイントは存在しない）。
     // 検索結果はデフォルト資格にスコープされるため、デフォルト資格が設定されているときだけ検索バーを出す。
     $searchCertificationId = $user?->role === \App\Enums\UserRole::Student
@@ -43,11 +49,25 @@
 
     <div class="flex-1"></div>
 
-    {{-- Basic: 通知ベルは通知一覧へのリンク。ポップオーバーは Advanced で配線する。 --}}
+    {{-- 対象ロールだけポップオーバーを有効化。JS 無効時は通知一覧へのリンクを維持する。 --}}
     @if (Route::has('notifications.index'))
-        <div class="relative">
+        <div class="relative"
+            @if ($notificationPopoverEnabled)
+                data-notification-popover
+                data-notification-initial-unread-count="{{ $notificationBadge }}"
+                data-notification-list-url="{{ route('api.notifications.index', [], false) }}"
+                data-notification-read-all-url="{{ route('api.notifications.read-all', [], false) }}"
+                data-notification-csrf-url="{{ route('sanctum.csrf-cookie', [], false) }}"
+            @endif
+        >
             <a
                 href="{{ route('notifications.index') }}"
+                @if ($notificationPopoverEnabled)
+                    data-notification-popover-trigger
+                    aria-haspopup="dialog"
+                    aria-controls="notification-popover-panel"
+                    aria-expanded="false"
+                @endif
                 aria-label="通知 ({{ $notificationBadge }} 件未読)"
                 class="relative inline-flex h-9 w-9 items-center justify-center rounded-[12px] text-ink-700 bg-white/50 border border-subtle hover:bg-white hover:border-primary-200 hover:text-primary-700 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 transition-all"
             >
@@ -62,6 +82,9 @@
                     {{ $notificationBadge > 99 ? '99+' : $notificationBadge }}
                 </span>
             </a>
+            @if ($notificationPopoverEnabled)
+                @include('notifications._partials.notification-popover')
+            @endif
         </div>
     @endif
 

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
-use App\Enums\NotificationType;
 use App\Services\NotificationDestinationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -38,11 +37,7 @@ final class NotificationController extends Controller
         );
 
         $notification->markAsRead();
-        if (($notification->data['notification_type'] ?? null) === NotificationType::AdminAnnouncement->value) {
-            return redirect()->route('notifications.show', $notification);
-        }
-
-        $url = $destination->resolve($user, $notification->data);
+        $url = $destination->resolveNotification($user, $notification);
 
         if ($url === null) {
             return redirect()->route('notifications.index')
