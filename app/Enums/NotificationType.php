@@ -10,6 +10,7 @@ enum NotificationType: string
     case QaReplyReceived = 'qa_reply_received';
     case MeetingReserved = 'meeting_reserved';
     case MeetingCanceled = 'meeting_canceled';
+    case MeetingReminder = 'meeting_reminder';
     case AdminAnnouncement = 'admin_announcement';
 
     public function title(): string
@@ -19,6 +20,7 @@ enum NotificationType: string
             self::QaReplyReceived => '質問への新着回答',
             self::MeetingReserved => '面談予約',
             self::MeetingCanceled => '面談キャンセル',
+            self::MeetingReminder => '面談リマインダー',
             self::AdminAnnouncement => '運営からのお知らせ',
         };
     }
@@ -30,6 +32,7 @@ enum NotificationType: string
             self::QaReplyReceived => 'あなたの質問に回答が投稿されました。',
             self::MeetingReserved => '新しい面談が予約されました。',
             self::MeetingCanceled => '予約されていた面談がキャンセルされました。',
+            self::MeetingReminder => '予約済みの面談が近づいています。',
             self::AdminAnnouncement => '運営からお知らせが届きました。',
         };
     }

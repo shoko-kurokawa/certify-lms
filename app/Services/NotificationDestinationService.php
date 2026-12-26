@@ -32,7 +32,7 @@ final class NotificationDestinationService
         return match (NotificationType::tryFrom($type)) {
             NotificationType::ChatMessageReceived => $this->chatUrl($user, $id),
             NotificationType::QaReplyReceived => $this->qaUrl($user, $id),
-            NotificationType::MeetingReserved, NotificationType::MeetingCanceled => $this->meetingUrl($user, $id),
+            NotificationType::MeetingReserved, NotificationType::MeetingCanceled, NotificationType::MeetingReminder => $this->meetingUrl($user, $id),
             default => null,
         };
     }

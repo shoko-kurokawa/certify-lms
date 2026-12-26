@@ -15,6 +15,7 @@ final class InteractionNotification extends Notification
         public readonly string $targetId,
         public readonly ?string $title = null,
         public readonly ?string $body = null,
+        public readonly ?string $reminderWindow = null,
     ) {}
 
     public function via(object $notifiable): array
@@ -34,6 +35,10 @@ final class InteractionNotification extends Notification
 
         if ($this->body !== null) {
             $data['body'] = $this->body;
+        }
+
+        if ($this->reminderWindow !== null) {
+            $data['reminder_window'] = $this->reminderWindow;
         }
 
         return $data;

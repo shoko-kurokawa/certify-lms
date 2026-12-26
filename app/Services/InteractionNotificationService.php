@@ -16,8 +16,11 @@ use App\Models\User;
 use App\Notifications\InteractionNotification;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -94,8 +97,35 @@ final class InteractionNotificationService
         ?string $title = null,
         ?string $body = null,
     ): array {
+        if (! $this->sendDatabase($recipient, $type, $targetId, $title, $body)) {
+            return ['database' => false, 'mail' => false];
+        }
+
+        return ['database' => true, 'mail' => $this->sendMail($recipient, $type, $targetId, $title, $body)];
+    }
+
+    /** リマインダーでは、DB とメールを個別に再試行できるようにする。 */
+    public function sendDatabase(
+        User $recipient,
+        NotificationType $type,
+        string $targetId,
+        ?string $title = null,
+        ?string $body = null,
+        ?string $reminderWindow = null,
+    ): bool {
         try {
-            $recipient->notifyNow(new InteractionNotification($type, $targetId, $title, $body));
+            DB::transaction(function () use ($recipient, $type, $targetId, $title, $body, $reminderWindow): void {
+                $notification = new InteractionNotification($type, $targetId, $title, $body, $reminderWindow);
+                $notification->id = (string) Str::uuid();
+                $recipient->notifyNow($notification);
+
+                // イベント等で保存が抑止された場合も成功扱いにしない。
+                if (! $recipient->notifications()->whereKey($notification->id)->exists()) {
+                    throw new RuntimeException('Database notification was not persisted.');
+                }
+            });
+
+            return true;
         } catch (Throwable $e) {
             Log::warning('アプリ内通知の保存に失敗しました。', [
                 'notification_type' => $type->value,
@@ -104,11 +134,21 @@ final class InteractionNotificationService
                 'exception' => $e::class,
             ]);
 
-            return ['database' => false, 'mail' => false];
+            return false;
         }
+    }
 
+    public function sendMail(
+        User $recipient,
+        NotificationType $type,
+        string $targetId,
+        ?string $title = null,
+        ?string $body = null,
+    ): bool {
         try {
             Mail::to($recipient->email)->send(new InteractionNotificationMail($type, $title, $body));
+
+            return true;
         } catch (Throwable $e) {
             Log::warning('通知メールの送信に失敗しました。', [
                 'notification_type' => $type->value,
@@ -117,9 +157,7 @@ final class InteractionNotificationService
                 'exception' => $e::class,
             ]);
 
-            return ['database' => true, 'mail' => false];
+            return false;
         }
-
-        return ['database' => true, 'mail' => true];
     }
 }
