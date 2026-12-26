@@ -101,7 +101,7 @@
                         <x-table.cell>
                             <div class="text-sm text-ink-700">
                                 @if (class_exists(\App\Models\Payment::class) && $tx->relatedPayment)
-                                    {{ $tx->relatedPayment->meetingPack?->name ?? '—' }}
+                                    {{ $tx->relatedPayment->pack_name }}
                                 @elseif ($tx->note)
                                     {{ $tx->note }}
                                 @else
@@ -120,5 +120,36 @@
         <div class="mt-6">
             <x-paginator :paginator="$transactions" />
         </div>
+    @endif
+    <h2 class="mt-8 mb-3 text-lg font-bold text-ink-900">追加面談の購入履歴</h2>
+    @if ($payments->isEmpty())
+        <x-card padding="sm">購入履歴はありません。</x-card>
+    @else
+        <x-table>
+            <x-slot:head>
+                <x-table.row>
+                    <x-table.heading>購入日時</x-table.heading>
+                    <x-table.heading>パック名</x-table.heading>
+                    <x-table.heading>面談回数</x-table.heading>
+                    <x-table.heading>金額</x-table.heading>
+                    <x-table.heading>決済状態</x-table.heading>
+                </x-table.row>
+            </x-slot:head>
+            @foreach ($payments as $payment)
+                <x-table.row>
+                    <x-table.cell>{{ $payment->created_at->format('Y-m-d H:i') }}</x-table.cell>
+                    <x-table.cell>{{ $payment->pack_name }}</x-table.cell>
+                    <x-table.cell>{{ $payment->quantity }} 回</x-table.cell>
+                    <x-table.cell>¥{{ number_format($payment->amount) }}</x-table.cell>
+                    <x-table.cell>
+                        {{ $payment->status->label() }}
+                        @if ($payment->stripe_checkout_session_id)
+                            <a href="{{ route('meeting-quota.success', ['session_id' => $payment->stripe_checkout_session_id]) }}" class="text-primary-700 hover:underline ml-2">詳細</a>
+                        @endif
+                    </x-table.cell>
+                </x-table.row>
+            @endforeach
+        </x-table>
+        <div class="mt-6"><x-paginator :paginator="$payments" /></div>
     @endif
 @endsection

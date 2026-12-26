@@ -75,7 +75,8 @@ class MeetingPackController extends Controller
 
         // 提供済み Blade は決済機能未導入時に購入履歴を空表示する。
         if (class_exists(Payment::class)) {
-            $plan->load(['payments' => fn ($query) => $query->with('user')->orderByDesc('paid_at')]);
+            $plan->loadCount('payments');
+            $plan->load(['payments' => fn ($query) => $query->with('user')->orderByDesc('created_at')->orderByDesc('id')->limit(20)]);
         }
 
         return view('meeting-pack.management.show', ['plan' => $plan]);

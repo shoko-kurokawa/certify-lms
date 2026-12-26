@@ -48,7 +48,7 @@
 
         <div class="flex flex-col gap-1.5 items-end">
             @if ($panel->meetingPacks->isNotEmpty())
-                @if (Route::has('meeting-quota.checkout.select'))
+                @if (Route::has('meeting-quota.checkout.select') && auth()->user()?->status === \App\Enums\UserStatus::InProgress)
                     <a href="{{ route('meeting-quota.checkout.select') }}"
                        class="inline-flex items-center gap-1.5 px-4 py-2.5 bg-white text-primary-700 rounded-[10px] text-sm font-bold shadow-sm hover:bg-primary-50 hover:-translate-y-0.5 transition-all duration-fast">
                         <x-icon name="plus" class="w-3.5 h-3.5" />

@@ -193,3 +193,55 @@ GEMINI_MODEL=gemini-2.5-flash-lite
 - 教材以外の相談には開始時のデフォルト受講資格（現在の閲覧権限がある場合のみ）を付与する。既存の会話の文脈は保持し、現在のアクセス権限を失った Section への追加送信は拒否する。
 - AI 応答は同期型。外部 API の失敗は質問を保持したままエラー応答を記録する。自動再試行はせず、受講生が新しい送信として再質問する。タイトル生成失敗時は旧タイトルを維持する。
 - モックでの確認: `sail artisan test tests/Feature/Http/AiChat`（実キー不要）。`sail artisan db:seed --class=AiChatDemoSeeder` を実行すると固定受講生に明示的なデモ会話・エラー履歴を追加する。デモ Seeder は local/testing 限定で外部 API を呼び出さない。
+
+## Stripe 追加面談購入（S-A-03）
+
+### ローカル環境での確認（実課金なし）
+
+`sail artisan migrate` で payments テーブルと購入台帳の一意制約を追加する。
+`sail artisan db:seed --class=PaymentDemoSeeder` で固定受講生とデモ受講生 1 名に
+「決済完了・保留中・失敗・期限切れ」の各履歴を追加する（local/testing 限定、再実行しても二重付与なし）。
+デモの完了分のみ面談回数に加算される。実カード・実 API は使わず、残数ゼロの確認用
+student-noquota@certify-lms.test は変更しない。デモのパック名には [デモ] を付け、実際の決済通知とは区別する。
+
+```bash
+sail artisan test tests/Feature/Http/MeetingQuota
+```
+
+### Stripe Sandbox で実際の Checkout / Webhook を確認する（任意）
+
+1. Stripe の Sandbox / テスト環境で API シークレットキーを取得する。**実課金用キーは使用しない。**
+2. [Stripe CLI](https://docs.stripe.com/stripe-cli) を開発 PC に導入し、`stripe login` で同じテスト環境に接続する。
+3. Sail を起動し、別ターミナルで次を実行して通知転送を開始する。CLI が表示する Webhook 署名シークレットを使用する。
+
+```bash
+stripe listen --events checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired --forward-to http://localhost:8000/webhooks/stripe
+```
+
+4. **.env のみ** に設定する。キーや CLI の署名シークレット、実際のカード情報は Git / PR に含めない。
+
+```dotenv
+STRIPE_SECRET=
+STRIPE_WEBHOOK_SECRET=
+```
+
+実行: `sail artisan config:clear`。APP_URL とブラウザの URL は同じホスト・ポートにする。
+Checkout と Webhook の両方の設定がなければ新規購入は開始しない。
+
+5. 受講中の受講生でログイン → ダッシュボードの「面談回数を購入」→ 公開パックを選択する。
+   Stripe Checkout が開いたら [Stripe テストカード](https://docs.stripe.com/testing) の情報だけでテスト決済する。
+   CLI で checkout.session.completed などの受信と HTTP 200 を確認する。
+   購入履歴とダッシュボードの残数を再表示し、決済完了分だけ増えることを確認する。
+   戻る/離脱や失敗では増えない。0 円のパックは無料 Checkout の完了通知を確認する。
+   CLI の汎用 `stripe trigger` は LMS の購入 ID と関連付かないため、それだけでは回数を付与しない。
+6. 外部環境に設置する際は HTTPS の Webhook URL と上記 4 種類の snapshot イベントを Stripe 側に登録する。
+   Webhook 署名用 secret は CLI と公開エンドポイントで別の値になるため混同しない。
+
+### 設計と運用上の注意
+
+- Checkout は JPY・都度購入・マスタのスナップショットから動的 price_data を作る。Stripe 側の支払方法設定に従う。
+- success URL は表示専用。署名検証した Stripe 通知と金額・通貨・購入 ID・Session ID が合致した場合だけ面談回数を付与する。
+- 完了更新と台帳 INSERT は同じ DB トランザクションで行い、決済行ロックと一意制約によって再送時の二重付与を防止する。
+- 非同期決済が未払いなら保留、失敗・期限切れは付与しない。完了した購入は後続通知で取り消さない。購入を始めた後の卒業・退会でも、確定済みの支払いは台帳に記録する。
+- 0 円は `checkout.session.completed` の `no_payment_required` と金額 0 の合致を確認する。
+- 通信障害で Checkout の成否が不明な場合は保留を保持する。未解決の保留や失敗通知は Stripe Dashboard とログを照合し、再送を確認する。自動照合バッチ・返金処理はスコープ外。

@@ -19,10 +19,10 @@
     };
 
     $paymentBadge = fn (PaymentStatus $s) => match ($s) {
-        PaymentStatus::Succeeded => ['variant' => 'success'],
+        PaymentStatus::Completed => ['variant' => 'success'],
         PaymentStatus::Pending => ['variant' => 'warning'],
         PaymentStatus::Failed => ['variant' => 'danger'],
-        PaymentStatus::Refunded => ['variant' => 'gray'],
+        PaymentStatus::Expired => ['variant' => 'gray'],
     };
 @endphp
 
@@ -122,7 +122,7 @@
 
         <x-card padding="md" shadow="sm">
             <x-slot:header>購入数</x-slot:header>
-            <div class="text-3xl font-bold text-ink-900 tabular-nums">{{ class_exists(\App\Models\Payment::class) ? $plan->payments->count() : 0 }}</div>
+            <div class="text-3xl font-bold text-ink-900 tabular-nums">{{ class_exists(\App\Models\Payment::class) ? $plan->payments_count : 0 }}</div>
             <div class="text-sm text-ink-500">件(直近 20 件のみ表示)</div>
         </x-card>
     </div>

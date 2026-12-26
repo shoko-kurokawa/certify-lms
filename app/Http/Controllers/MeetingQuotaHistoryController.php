@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\MeetingQuotaTransactionType;
 use App\Http\Requests\MeetingQuota\HistoryIndexRequest;
+use App\Models\Payment;
 use App\Services\MeetingQuotaService;
 use Illuminate\View\View;
 
@@ -26,7 +27,10 @@ class MeetingQuotaHistoryController extends Controller
         $transactions = $service->history($user, $type);
 
         return view('meeting-quota.history', [
-            'transactions' => $transactions,
+            'transactions' => $transactions->withQueryString(),
+            'payments' => Payment::query()->where('user_id', $user->id)
+                ->orderByDesc('created_at')->orderByDesc('id')
+                ->paginate(10, ['*'], 'payments_page')->withQueryString(),
             'remaining' => $service->remaining($user),
             'type' => $validated['type'] ?? '',
         ]);
