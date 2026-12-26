@@ -13,7 +13,7 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-final class Context
+final class ContextHelper
 {
     public function allowedEnrollments(User $student): Builder
     {

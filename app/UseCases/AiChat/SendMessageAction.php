@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\DB;
 
 final class SendMessageAction
 {
-    public function __construct(private readonly Context $context, private readonly GeminiService $gemini) {}
+    public function __construct(private readonly ContextHelper $context, private readonly GeminiService $gemini) {}
 
     public function __invoke(User $student, AiChatConversation $conversation, string $content): array
     {

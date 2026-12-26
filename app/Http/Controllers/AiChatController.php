@@ -10,7 +10,7 @@ use App\Enums\UserStatus;
 use App\Models\AiChatConversation;
 use App\Models\AiChatMessage;
 use App\Models\User;
-use App\UseCases\AiChat\Context;
+use App\UseCases\AiChat\ContextHelper;
 use App\UseCases\AiChat\SendMessageAction;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -30,7 +30,7 @@ final class AiChatController extends Controller
             : view('ai-chat.empty-state');
     }
 
-    public function store(Request $request, Context $context, SendMessageAction $send): JsonResponse|RedirectResponse
+    public function store(Request $request, ContextHelper $context, SendMessageAction $send): JsonResponse|RedirectResponse
     {
         $validated = $request->validate([
             'source' => ['required', 'in:widget,full-screen'],
@@ -83,7 +83,7 @@ final class AiChatController extends Controller
             : redirect()->route('ai-chat.conversations.show', $conversation);
     }
 
-    public function show(Request $request, AiChatConversation $conversation, Context $context): JsonResponse|View
+    public function show(Request $request, AiChatConversation $conversation, ContextHelper $context): JsonResponse|View
     {
         $this->ensureOwner($request, $conversation);
         if ($request->expectsJson()) {

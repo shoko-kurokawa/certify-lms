@@ -9,7 +9,7 @@ use App\Enums\AiChatMessageStatus;
 use App\Enums\UserRole;
 use App\Models\AiChatConversation;
 use App\Models\User;
-use App\UseCases\AiChat\Context;
+use App\UseCases\AiChat\ContextHelper;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
@@ -28,7 +28,7 @@ final class AiChatDemoSeeder extends Seeder
 
         DB::transaction(function () use ($student): void {
             $student = User::query()->lockForUpdate()->findOrFail($student->id);
-            $context = app(Context::class);
+            $context = app(ContextHelper::class);
             $examples = [
                 ['title' => '[デモ] 学習計画の相談', 'context_type' => 'general', 'enrollment_id' => null],
                 ['title' => '[デモ] 応答エラーのある相談', 'context_type' => 'general', 'enrollment_id' => null],
