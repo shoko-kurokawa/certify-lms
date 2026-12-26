@@ -8,6 +8,7 @@ use App\Enums\EnrollmentStatus;
 use App\Exceptions\Enrollment\EnrollmentInvalidTransitionException;
 use App\Models\Enrollment;
 use App\Services\DefaultEnrollmentService;
+use App\Services\EnrollmentStatsService;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -37,6 +38,9 @@ final class DestroyAction
             $enrollment->delete();
 
             $this->defaultEnrollmentService->resolveAfterStatusChange($user, $enrollment);
+
+            // 受講解除は状態遷移ログを記録しない経路なので、ここで無効化を予約する。
+            EnrollmentStatsService::invalidateAdminDashboardCacheAfterCommit();
         });
     }
 }

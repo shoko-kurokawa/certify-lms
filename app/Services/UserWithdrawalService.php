@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Models\User;
 
@@ -33,5 +34,10 @@ final class UserWithdrawalService
         ])->save();
 
         $user->delete();
+
+        // 退会時も両集計を再取得させる。既存の Enrollment 集計対象・履歴は変更しない。
+        if ($user->role === UserRole::Student) {
+            EnrollmentStatsService::invalidateAdminDashboardCacheAfterCommit();
+        }
     }
 }
