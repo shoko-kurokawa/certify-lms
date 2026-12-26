@@ -50,8 +50,9 @@ final class GradeAction
         }
 
         $totalQuestions = $session->total_questions;
+        // 百分率に変換してから小数第 3 位を四捨五入し、丸め後の値で合否判定する。
         $scorePercentage = $totalQuestions > 0
-            ? round($totalCorrect / $totalQuestions, 2)
+            ? round($totalCorrect / $totalQuestions * 100, 2, PHP_ROUND_HALF_UP)
             : 0.0;
         $pass = $scorePercentage >= (float) $session->passing_score_snapshot;
 
