@@ -7,10 +7,12 @@ namespace App\Services;
 use App\Enums\NotificationType;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
+use App\Jobs\Notifications\DeliverNotificationJob;
 use App\Mail\InteractionNotificationMail;
 use App\Models\ChatMember;
 use App\Models\ChatMessage;
 use App\Models\Meeting;
+use App\Models\NotificationDelivery;
 use App\Models\QaReply;
 use App\Models\User;
 use App\Notifications\InteractionNotification;
@@ -24,7 +26,7 @@ use RuntimeException;
 use Throwable;
 
 /**
- * 業務処理の確定後に呼び出す通知基盤。DB 通知を先に保存し、メールは同期送信する。
+ * 通知の発火時に配信対象を固定し、確定後に受信者ごとのジョブを投入する。
  * 通知の障害は業務処理へ波及させず、受信者単位で処理を続ける。
  */
 final class InteractionNotificationService
@@ -78,7 +80,36 @@ final class InteractionNotificationService
                 ->whereIn('role', [UserRole::Student->value, UserRole::Coach->value]);
 
             foreach ($scope($query)->get() as $recipient) {
-                $this->deliver($recipient, $type, $targetId);
+                try {
+                    DB::transaction(function () use ($recipient, $type, $targetId): void {
+                        $delivery = NotificationDelivery::create([
+                            'user_id' => $recipient->id,
+                            'type' => $type,
+                            'target_id' => $targetId,
+                        ]);
+                        DB::afterCommit(function () use ($delivery): void {
+                            try {
+                                DB::transaction(function () use ($delivery): void {
+                                    $locked = NotificationDelivery::query()->lockForUpdate()->find($delivery->id);
+                                    if ($locked === null || $locked->queued_at !== null) {
+                                        return;
+                                    }
+
+                                    $locked->update(['queued_at' => now()]);
+                                    NotificationQueue::push(new DeliverNotificationJob($locked->id), bookkeepingTransaction: true);
+                                });
+                            } catch (Throwable $e) {
+                                Log::warning('通知ジョブの投入に失敗しました。', [
+                                    'delivery_id' => $delivery->id, 'exception' => $e::class,
+                                ]);
+                            }
+                        });
+                    });
+                } catch (Throwable $e) {
+                    Log::warning('通知の配信対象記録に失敗しました。', [
+                        'user_id' => $recipient->id, 'exception' => $e::class,
+                    ]);
+                }
             }
         } catch (Throwable $e) {
             Log::warning('通知の配信対象取得に失敗しました。', [
@@ -89,22 +120,7 @@ final class InteractionNotificationService
         }
     }
 
-    /** @return array{database: bool, mail: bool} */
-    public function deliver(
-        User $recipient,
-        NotificationType $type,
-        string $targetId,
-        ?string $title = null,
-        ?string $body = null,
-    ): array {
-        if (! $this->sendDatabase($recipient, $type, $targetId, $title, $body)) {
-            return ['database' => false, 'mail' => false];
-        }
-
-        return ['database' => true, 'mail' => $this->sendMail($recipient, $type, $targetId, $title, $body)];
-    }
-
-    /** リマインダーでは、DB とメールを個別に再試行できるようにする。 */
+    /** worker から使用する。DB 通知とメールは個別に成功を記録する。 */
     public function sendDatabase(
         User $recipient,
         NotificationType $type,

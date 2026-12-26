@@ -282,7 +282,7 @@ class AnnouncementControllerTest extends TestCase
         $student = User::factory()->student()->create();
         Mail::shouldReceive('to')->with($student->email)->once()->andThrow(new RuntimeException('mail failure'));
         $this->actingAs($admin)->post(route('admin.announcements.store'), $this->payload())
-            ->assertRedirect()->assertSessionHas('error');
+            ->assertRedirect()->assertSessionHas('success');
         $this->assertSame(1, Announcement::sole()->dispatched_count);
         $this->assertSame(1, $student->unreadNotifications()->count());
     }
@@ -300,7 +300,7 @@ class AnnouncementControllerTest extends TestCase
         });
 
         $this->actingAs($admin)->post(route('admin.announcements.store'), $this->payload())
-            ->assertRedirect()->assertSessionHas('error');
+            ->assertRedirect()->assertSessionHas('success');
         $announcement = Announcement::sole();
         $this->assertSame(1, $announcement->dispatched_count);
         $this->assertSame(0, $failed->notifications()->count());

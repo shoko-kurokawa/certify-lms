@@ -13,10 +13,11 @@ final class MeetingReminderDelivery extends Model
 {
     use HasUlids;
 
-    protected $fillable = ['meeting_id', 'user_id', 'window', 'database_sent_at', 'mail_sent_at'];
+    protected $fillable = ['meeting_id', 'user_id', 'window', 'queued_at', 'database_sent_at', 'mail_sent_at'];
 
     protected $casts = [
         'window' => MeetingReminderWindow::class,
+        'queued_at' => 'datetime',
         'database_sent_at' => 'datetime',
         'mail_sent_at' => 'datetime',
     ];

@@ -8,6 +8,7 @@ use App\Console\Kernel;
 use App\Enums\MeetingReminderWindow;
 use App\Enums\MeetingStatus;
 use App\Enums\NotificationType;
+use App\Jobs\Notifications\DeliverMeetingReminderJob;
 use App\Mail\InteractionNotificationMail;
 use App\Models\Enrollment;
 use App\Models\Meeting;
@@ -21,6 +22,7 @@ use Illuminate\Mail\PendingMail;
 use Illuminate\Notifications\Events\NotificationSending;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 use Mockery;
 use ReflectionMethod;
 use RuntimeException;
@@ -49,6 +51,25 @@ class SendMeetingRemindersCommandTest extends TestCase
     private function runWindow(string $window, int $code = 0): void
     {
         $this->artisan('notifications:send-meeting-reminders', ['--window' => $window])->assertExitCode($code);
+    }
+
+    private function queuedReminder(Meeting $meeting, User $user): DeliverMeetingReminderJob
+    {
+        $receipt = MeetingReminderDelivery::where('meeting_id', $meeting->id)
+            ->where('user_id', $user->id)->sole();
+
+        return Queue::pushed(DeliverMeetingReminderJob::class,
+            fn (DeliverMeetingReminderJob $job) => $job->receiptId === $receipt->id)->sole();
+    }
+
+    private function assertJobFails(DeliverMeetingReminderJob $job): void
+    {
+        try {
+            app()->call([$job, 'handle']);
+            $this->fail('Worker must receive an exception to retry the job.');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('failed', $e->getMessage());
+        }
     }
 
     private function assertReceipt(Meeting $meeting, User $user, MeetingReminderWindow $window): void
@@ -226,6 +247,7 @@ class SendMeetingRemindersCommandTest extends TestCase
 
     public function test_mail_failure_retries_only_unsent_mail_and_never_duplicates_database_notification(): void
     {
+        Queue::fake();
         $this->at('2026-12-26 10:00:00');
         $meeting = $this->meeting('2026-12-26 11:00:00');
         Mail::shouldReceive('to')->with($meeting->student->email)->once()
@@ -233,7 +255,12 @@ class SendMeetingRemindersCommandTest extends TestCase
         $pending = Mockery::mock(PendingMail::class);
         $pending->shouldReceive('send')->once()->with(Mockery::type(InteractionNotificationMail::class));
         Mail::shouldReceive('to')->with($meeting->coach->email)->once()->andReturn($pending);
-        $this->runWindow('one_hour_before', 1);
+        $this->runWindow('one_hour_before');
+        $this->assertDatabaseCount('notifications', 0);
+
+        $job = $this->queuedReminder($meeting, $meeting->student);
+        $this->assertJobFails($job);
+        app()->call([$this->queuedReminder($meeting, $meeting->coach), 'handle']);
         $receipt = MeetingReminderDelivery::where('meeting_id', $meeting->id)
             ->where('user_id', $meeting->student_id)->sole();
         $this->assertNotNull($receipt->database_sent_at);
@@ -243,14 +270,18 @@ class SendMeetingRemindersCommandTest extends TestCase
         Mail::fake();
         $this->at('2026-12-26 10:05:00');
         $this->runWindow('one_hour_before');
+        Queue::assertPushed(DeliverMeetingReminderJob::class, 2);
+        app()->call([$job, 'handle']);
+        app()->call([$job, 'handle']);
         $this->assertDatabaseCount('notifications', 2);
         $this->assertNotNull($receipt->fresh()->mail_sent_at);
         Mail::assertSent(InteractionNotificationMail::class, fn ($mail) => $mail->hasTo($meeting->student->email));
         Mail::assertSentCount(1);
     }
 
-    public function test_database_failure_retries_only_failed_recipient_within_window(): void
+    public function test_database_failure_retries_only_failed_recipient(): void
     {
+        Queue::fake();
         Mail::fake();
         $this->at('2026-12-26 10:00:00');
         $meeting = $this->meeting('2026-12-26 11:00:00');
@@ -260,40 +291,48 @@ class SendMeetingRemindersCommandTest extends TestCase
                 throw new RuntimeException('database failure');
             }
         });
-        $this->runWindow('one_hour_before', 1);
+        $this->runWindow('one_hour_before');
+        $job = $this->queuedReminder($meeting, $meeting->student);
+        $this->assertJobFails($job);
+        app()->call([$this->queuedReminder($meeting, $meeting->coach), 'handle']);
         $this->assertSame(0, $meeting->student->notifications()->count());
         $this->assertSame(1, $meeting->coach->notifications()->count());
         Mail::assertSentCount(1);
         $fail = false;
-        $this->at('2026-12-26 10:05:00');
-        $this->runWindow('one_hour_before');
+        $this->at('2026-12-26 10:10:00');
+        app()->call([$job, 'handle']);
         $this->assertSame(1, $meeting->student->notifications()->count());
         $this->assertSame(1, $meeting->coach->notifications()->count());
         Mail::assertSentCount(2);
     }
 
-    public function test_failed_delivery_is_not_retried_outside_window_or_after_cancellation(): void
+    public function test_delayed_jobs_deliver_before_start_but_skip_canceled_started_or_inactive_recipients(): void
     {
+        Queue::fake();
         Mail::fake();
         $this->at('2026-12-26 10:00:00');
         $outside = $this->meeting('2026-12-26 10:55:00');
         $canceled = $this->meeting('2026-12-26 11:00:00');
-        $fail = true;
-        Event::listen(NotificationSending::class, function () use (&$fail): void {
-            if ($fail) {
-                throw new RuntimeException('database failure');
-            }
-        });
-        $this->runWindow('one_hour_before', 1);
-        $canceled->update(['status' => MeetingStatus::Canceled->value]);
-        $fail = false;
-        // outside は時間条件外、canceled は時刻条件に入るがキャンセル済み。
-        $this->at('2026-12-26 10:05:00');
+        $started = $this->meeting('2026-12-26 11:05:00');
+        $withdrawn = $this->meeting('2026-12-26 11:00:00');
         $this->runWindow('one_hour_before');
-        $this->assertSame(0, $outside->student->notifications()->count());
-        $this->assertSame(0, $canceled->student->notifications()->count());
         $this->assertDatabaseCount('notifications', 0);
-        Mail::assertNothingSent();
+        Queue::assertPushed(DeliverMeetingReminderJob::class, 8);
+        $canceled->update(['status' => MeetingStatus::Canceled->value]);
+        $withdrawn->student->update(['status' => 'withdrawn']);
+        // 10:55 の面談は抽出の時間窓から外れたが、開始前のため送信可能。
+        $this->at('2026-12-26 10:10:00');
+        app()->call([$this->queuedReminder($outside, $outside->student), 'handle']);
+        app()->call([$this->queuedReminder($canceled, $canceled->student), 'handle']);
+        app()->call([$this->queuedReminder($withdrawn, $withdrawn->student), 'handle']);
+        $this->at('2026-12-26 11:05:00');
+        app()->call([$this->queuedReminder($started, $started->student), 'handle']);
+        $this->assertSame(1, $outside->student->notifications()->count());
+        $this->assertSame(0, $canceled->student->notifications()->count());
+        $this->assertSame(0, $withdrawn->student->notifications()->count());
+        $this->assertSame(0, $started->student->notifications()->count());
+        $this->assertDatabaseCount('notifications', 1);
+        Mail::assertSentCount(1);
     }
 
     public function test_reminder_click_marks_read_and_redirects_to_recipient_meeting_list(): void

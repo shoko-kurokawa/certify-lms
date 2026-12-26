@@ -12,7 +12,7 @@ final class SendMeetingRemindersCommand extends Command
 {
     protected $signature = 'notifications:send-meeting-reminders {--window= : eve または one_hour_before}';
 
-    protected $description = '予約済み面談の前日・1時間前リマインダーを配信する';
+    protected $description = '予約済み面談の前日・1時間前リマインダーをキューに投入する';
 
     public function handle(MeetingReminderService $service): int
     {
@@ -25,10 +25,9 @@ final class SendMeetingRemindersCommand extends Command
 
         $result = $service->dispatch($window);
         $this->info(sprintf(
-            '対象面談: %d件 / アプリ内通知: %d件 / メール: %d件 / 失敗: %d件',
+            '対象面談: %d件 / ジョブ受付: %d件 / 投入失敗: %d件',
             $result['meetings'],
-            $result['database'],
-            $result['mail'],
+            $result['queued'],
             $result['failed'],
         ));
 

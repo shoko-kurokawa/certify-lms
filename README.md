@@ -283,7 +283,7 @@ sail artisan test tests/Feature/Http/Certificate/CertificateDownloadTest.php
 ### 通知ポップオーバー（S-A-05）
 
 既存の Web セッションでログイン済みの受講生（卒業済みを含む）とコーチが、ヘッダのベルから通知を閲覧・既読化できる。
-API は `auth:sanctum` と stateful な Web セッションで保護し、管理者・招待中・退会済みには提供しない。通知一覧（`/notifications`）と配信処理は従来どおり。
+API は `auth:sanctum` と stateful な Web セッションで保護し、管理者・招待中・退会済みには提供しない。通知一覧（`/notifications`）は従来どおり。配信処理は下記の T-A-05 を参照。
 
 - `GET /api/v1/notifications?tab=all|unread`：本人の作成日時降順の最新20件、未読全件数（`unread_count`）。
 - `POST /api/v1/notifications/{notification}/read`：本人の通知を既読化し、未読件数と現在の権限で決定した遷移先を返す。
@@ -293,3 +293,60 @@ API は `auth:sanctum` と stateful な Web セッションで保護し、管理
 - 同一オリジンの `http://localhost:8000` では追加設定不要。将来別オリジン（同一サイトのサブドメイン等）から Cookie 認証を使う際は、`SANCTUM_STATEFUL_DOMAINS`（ホスト:ポート）、`CORS_ALLOWED_ORIGINS`（スキーム込みの許可オリジン）、必要に応じて `SESSION_DOMAIN` と HTTPS 用の Cookie 設定を明示する。現在の JS は同一オリジン専用。
 
 開発時の確認：`sail artisan test tests/Feature/Http/Notification/NotificationApiTest.php` と `sail node --test tests/JavaScript/notification-client.test.js`。
+
+### 通知・メールの非同期処理（T-A-05）
+
+チャット新着、Q&A 回答、面談予約・キャンセル・リマインダー、管理者お知らせの
+アプリ内通知とメールは DB キューの `notifications` で処理する。
+配信元の業務処理を確定してからジョブを投入し、受付と実際の配信を分離する。
+既存の招待メール、チャットの broadcast、担当コーチ変更 listener 等は本チケットの対象外のため、
+一般キュー接続 `QUEUE_CONNECTION` は変更しない。通知専用の接続は `NOTIFICATION_QUEUE_CONNECTION=database`
+（未設定時も database、テストのみ sync）とする。
+
+#### 起動手順（Sail）
+
+1. `sail artisan migrate`（既存 DB を初期化せず、必要なテーブルを追加）。
+2. `sail artisan config:clear`。
+3. アプリ起動とは別のターミナルで、次の worker を起動し続ける。
+
+```bash
+sail artisan queue:work database --queue=notifications --sleep=1 --tries=3 --timeout=60 -v
+```
+
+worker の停止は Ctrl+C。コードを変更・デプロイした場合は worker を再起動する。
+一時的な確認で待機ジョブだけを処理する場合は `--stop-when-empty` を追加できる
+（遅延中の再試行ジョブがある場合は終了してしまうため、再試行の確認では追加しない）。
+リマインダーのスケジュールは変更していない。定期処理には従来どおり別途 scheduler を稼働させる。
+
+#### 失敗・再試行
+
+初回を含め最大3回、5秒・15秒の待機を挟んで再試行する。上限に達したジョブは
+`failed_jobs` へ記録される。原因を復旧してから対象 UUID を指定して再投入する。
+
+```bash
+sail artisan queue:failed
+sail artisan queue:retry <失敗ジョブのUUID>
+```
+
+お知らせの配信件数はアプリ内通知の保存成功数であり、受付直後は0件、worker の処理に伴い増加する。
+配信対象を発火時に固定し、worker で未送信分の対象条件を再確認する。
+DB 通知成功と実績・配信件数更新は同一トランザクション、メール成功の実績は別に確定する。
+メール障害で確定済み通知を取り消さず、再試行でも同じ配信記録の DB 通知・件数を重複させない。
+SMTP が受理した直後に worker が停止する等、外部 SMTP と DB の確定が不確定な場合の
+メールの厳密な exactly-once は保証しない。
+
+キュー投入そのものが DB 障害等で失敗した場合はログを確認する。
+業務確定後・キュー投入前のプロセス停止までは自動復旧しない
+（完全な transactional outbox は本チケットの範囲外）。
+
+#### ローカルで失敗を再現する場合
+
+Mailpit は稼働させたまま、worker プロセスだけ SMTP の接続先を意図的に不正にして起動する。
+テスト用の単一ユーザー宛てお知らせなどで確認すること。
+
+```bash
+sail exec -e MAIL_MAILER=smtp -e MAIL_HOST=127.0.0.1 -e MAIL_PORT=1 -e MAIL_ENCRYPTION=null laravel.test php artisan queue:work database --queue=notifications --sleep=1 --tries=3 --timeout=60 -v
+```
+
+3回失敗し `queue:failed` に記録されたら Ctrl+C で停止し、失敗ジョブを UUID 指定で再投入する。
+正常な worker 起動コマンドに戻し、メールが届き、アプリ内通知・配信件数が重複しないことを確認する。
