@@ -7,8 +7,8 @@ namespace App\UseCases\Learning;
 use App\Enums\CertificationStatus;
 use App\Enums\ContentStatus;
 use App\Models\Section;
-use App\Models\SectionProgress;
 use App\Models\User;
+use App\Services\LearningProgressService;
 use App\Services\MarkdownRenderingService;
 use App\Services\SectionQuestionScoreService;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -24,6 +24,7 @@ final class ShowSectionAction
     public function __construct(
         private readonly MarkdownRenderingService $markdown,
         private readonly SectionQuestionScoreService $scoreService,
+        private readonly LearningProgressService $progressService,
     ) {}
 
     /**
@@ -59,13 +60,7 @@ final class ShowSectionAction
             ->where('certification_id', $part->certification_id)
             ->first();
 
-        $completed = false;
-        if ($enrollment !== null) {
-            $completed = SectionProgress::query()
-                ->where('enrollment_id', $enrollment->id)
-                ->where('section_id', $section->id)
-                ->exists();
-        }
+        $completed = $this->progressService->isSectionCompleted($enrollment, $section);
 
         $hasSectionQuestions = $section->questions()->exists();
         $sectionQuizSummary = $hasSectionQuestions
