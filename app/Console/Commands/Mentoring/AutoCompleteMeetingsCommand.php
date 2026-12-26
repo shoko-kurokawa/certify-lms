@@ -28,8 +28,8 @@ class AutoCompleteMeetingsCommand extends Command
         Meeting::query()
             ->where('status', MeetingStatus::Reserved->value)
             ->where('scheduled_at', '<', now()->subMinutes(60))
-            ->orderBy('id')
-            ->chunk(100, function ($meetings) use ($action, &$count): void {
+            // 処理中に絞り込み条件の status を更新するため、ID カーソルで分割する。
+            ->chunkById(100, function ($meetings) use ($action, &$count): void {
                 foreach ($meetings as $meeting) {
                     $action($meeting);
                     $count++;

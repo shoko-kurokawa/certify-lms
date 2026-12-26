@@ -33,8 +33,8 @@ class GraduateExpiredUsersCommand extends Command
             ->where('status', UserStatus::InProgress->value)
             ->whereNotNull('plan_expires_at')
             ->where('plan_expires_at', '<', now())
-            ->orderBy('id')
-            ->chunk(100, function ($users) use ($action, &$count): void {
+            // 処理中に絞り込み条件の status を更新するため、ID カーソルで分割する。
+            ->chunkById(100, function ($users) use ($action, &$count): void {
                 foreach ($users as $user) {
                     $action($user);
                     $count++;
